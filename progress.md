@@ -1816,3 +1816,8 @@ Operator decision 2026-12-02 (plans/dashboard_entry): the button carries ONLY th
 - Menu rules (operator 2026-12-02) vs request today, NOT redesigned: row 1 reads "PDHC / Request" (rule 1 wants "PDHC / services"); global and in-service links share one row (rules 2-3: no second row); under 768px the nav stacks (column) and `.nav-links` may wrap (rule 4); no simulation/synthetic labels in the nav (rule 5 ok; patients/view.html has a synthetic-personnummer note in content, not the menu); the look is request's own pdhc.css (rule 6 open). The one new control (return link) sits in the page header, nowrap.
 - Tests: `tests/test_order_from_dashboard_1068.py` (32). Suite (gateway/venv) 652 -> 684 passed; gateway/.venv 680 passed + 4 skipped (fhir.resources not installed there). Controls: the four changed files reverted -> 20 of the first 24 fail (preselect, outside, malformed, absent org, POST gate, return link); mutation "trust the address" (preselect without the list check) -> the outside-patient test fails on its assertion; mutation "old login next" -> the login test fails.
 - Deploy: code only, no migration. Set `DASHBOARD_BASE_URL=https://dashboard.pdhc.se` in gateway/.env (operator) and recreate app + worker from the same image (#1011). Order: request first (accepts ?patient=; harmless alone), then dashboard's button.
+
+## #1066-#1068 deployed 2026-12-02
+- dashboard 9ee63e1..14240e6 (overlay dash1066), record f7cb763 (rec1066), request cbfbdd4 (req1068, app+worker) after rc15 set DASHBOARD_BASE_URL. No migrations.
+- Smokes green before and after; record smoke 20/20; request login with a foreign next= goes only to sso with request's own callback.
+- Remaining: operator browser test.
