@@ -545,12 +545,10 @@ def _strip_pdhc_markers(node):
 
 
 def _build_performer_refs(sr_model):
-    """Build performer references from accepted contract matches (receiver org/professional)."""
+    """Build performer references from accepted contract matches (receiver org/professional),
+    plus the patient for a non-revoked patient delivery (#1072)."""
     performers = []
-    if not hasattr(sr_model, 'contract_matches'):
-        return performers
-
-    for match in sr_model.contract_matches:
+    for match in getattr(sr_model, 'contract_matches', None) or []:
         if match.status in ('accepted', 'sent', 'pending'):
             performer = {
                 'reference': f'Organization/{match.provider_org_guid}',
@@ -558,6 +556,16 @@ def _build_performer_refs(sr_model):
             if match.provider_name:
                 performer['display'] = match.provider_name
             performers.append(performer)
+
+    # #1072: an order sent to the patient (patientapp.pdhc) names the patient
+    # as a performer while the delivery is not revoked. Looked up by guid, so
+    # a history namespace (versioning.render_sr) works as well as a model.
+    guid = getattr(sr_model, 'guid', None)
+    if isinstance(guid, str) and guid:
+        from app.services.patient_channel_service import current_delivery
+        delivery = current_delivery(guid)
+        if delivery is not None:
+            performers.append({'reference': f'Patient/{delivery.patient_guid}'})
 
     return performers
 

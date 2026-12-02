@@ -601,7 +601,13 @@ def view_detail(guid):
         based_on_guid=guid, kind=diagnosis_review.KIND
     ).order_by(ServiceRequest.created_at).all()]
 
+    # #1072: the order's delivery to the patient app, if any.
+    from app.services.patient_channel_service import current_delivery
+    _pd = current_delivery(guid)
+    patient_delivery = _pd.to_dict() if _pd is not None else None
+
     return render_template('service_requests/view.html', sr=data, matches=matches,
+                           patient_delivery=patient_delivery,
                            diagnosis_reviews=diagnosis_reviews,
                            receipts=receipts, sr_forms=sr_forms, available_forms=available_forms,
                            contract_name=contract_name, contract_names=contract_names,
@@ -862,6 +868,33 @@ def dispatch_view(guid):
         flash(f'Dispatched to {provider_name or provider_org_guid}', 'success')
     else:
         flash(f"Error: {data.get('message', 'Unknown')}", 'danger')
+    return redirect(url_for('service_requests_web.view_detail', guid=guid))
+
+
+@service_requests_web_bp.route('/service-requests/<guid>/send-to-patient', methods=['POST'])
+@requires_auth
+@requires_role('read_write')
+@web_sr_patient_gate('send_to_patient')
+def send_to_patient_view(guid):
+    """#1072: send an active order to the patient (patientapp.pdhc).
+
+    The same caller checks as dispatch. Idempotent; audited in the service.
+    """
+    from app.services import patient_channel_service
+    blob = get_current_access_blob()
+    user_name = blob.get('display_name', blob.get('email', '')) if blob else None
+    data, status = patient_channel_service.send_to_patient(
+        guid, user_guid=get_current_user_guid(), user_name=user_name,
+        ip_address=request.remote_addr,
+    )
+    if status == 201:
+        flash('Uppgiften är skickad till patienten.', 'success')
+    elif status == 200:
+        flash('Uppgiften var redan skickad till patienten.', 'info')
+    elif status == 404:
+        flash('Beställningen hittades inte.', 'danger')
+    else:
+        flash(f"Kunde inte skicka till patienten: {data.get('message', 'okänt fel')}", 'danger')
     return redirect(url_for('service_requests_web.view_detail', guid=guid))
 
 

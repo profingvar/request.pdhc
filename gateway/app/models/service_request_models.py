@@ -315,3 +315,57 @@ class ServiceRequestReceipt(db.Model):
             'response_received': self.response_received,
             'created_at': self.created_at.isoformat(),
         }
+
+
+#: #1072 — the statuses a patient delivery can have.
+PATIENT_DELIVERY_STATUSES = ('sent', 'in-progress', 'completed', 'revoked')
+
+
+class ServiceRequestPatientDelivery(db.Model):
+    """#1072: an order sent to the PATIENT through patientapp.pdhc.
+
+    A special case, deliberately NOT a ServiceRequestContractMatch: no
+    contract, no provider, no PAT, no grant, never on a provider feed
+    (plans/patientapp_patient_tasks.md, operator decision 1). The FHIR builder
+    adds `Patient/<patient_guid>` to `performer` while a non-revoked delivery
+    exists.
+
+    At most one non-revoked delivery per order: enforced by the partial
+    unique index below as well as by the send path.
+    """
+    __tablename__ = 'service_request_patient_deliveries'
+    __table_args__ = (
+        db.Index('uq_sr_patient_delivery_open', 'service_request_guid', unique=True,
+                 postgresql_where=db.text("status <> 'revoked'"),
+                 sqlite_where=db.text("status <> 'revoked'")),
+    )
+
+    guid = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    service_request_guid = db.Column(db.String(36), db.ForeignKey('service_requests.guid'),
+                                     nullable=False, index=True)
+    patient_guid = db.Column(db.String(36), nullable=False, index=True)
+    # = the order's patient_org_guid at send time
+    care_unit_guid = db.Column(db.String(36), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default='sent')
+    created_by_user_guid = db.Column(db.String(36), nullable=True)
+    created_by_name = db.Column(db.String(255), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    updated_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc),
+                           onupdate=lambda: datetime.now(timezone.utc))
+    last_report_at = db.Column(db.DateTime, nullable=True)
+    last_report = db.Column(db.JSON, nullable=True)
+
+    def to_dict(self):
+        return {
+            'guid': self.guid,
+            'service_request_guid': self.service_request_guid,
+            'patient_guid': self.patient_guid,
+            'care_unit_guid': self.care_unit_guid,
+            'status': self.status,
+            'created_by_user_guid': self.created_by_user_guid,
+            'created_by_name': self.created_by_name,
+            'created_at': self.created_at.isoformat() if self.created_at else None,
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'last_report_at': self.last_report_at.isoformat() if self.last_report_at else None,
+            'last_report': self.last_report,
+        }

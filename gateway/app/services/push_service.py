@@ -438,7 +438,12 @@ def _check_auto_archive_on_fulfillment(service_request_guid):
             note_change(sr, None, 'all matches resolved, one accepted',
                         'auto_archive_on_fulfillment')
             sr.status = 'archived'
+            # #1072: the patient's own task (if sent) ends with the order.
+            from app.services import patient_channel_service
+            ended = patient_channel_service.revoke_open_deliveries(sr)
             db.session.commit()
+            patient_channel_service.audit_revoked(
+                sr, ended, None, 'order archived: all matches resolved')
             log_event(
                 action='service_request.auto_archive',
                 resource_type='ServiceRequest',

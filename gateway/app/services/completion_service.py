@@ -53,6 +53,12 @@ def archive_if_provider_work_complete(sr, source='gateway.pdhc',
     from app.services.versioning import note_change
     note_change(sr, None, 'all provider matches terminal', f'auto_archive:{source}')
     sr.status = 'archived'
+    # #1072: the patient's own task (if sent) ends with the order. Audited
+    # here, before the caller's commit, like the archive event below.
+    from app.services import patient_channel_service
+    patient_channel_service.audit_revoked(
+        sr, patient_channel_service.revoke_open_deliveries(sr), None,
+        'order archived: all provider matches terminal')
     log_event(
         action='servicerequest.auto_archived',
         resource_type='ServiceRequest',

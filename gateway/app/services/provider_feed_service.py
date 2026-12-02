@@ -166,9 +166,19 @@ def download_bundle(service_request_guid, provider_org_guid, contract_guid,
         ip_address=ip_address,
     )
 
+    return bundle_dict(sr, grant_token=grant_data['grant_token'],
+                       contract_guid=contract_guid,
+                       provider_org_guid=provider_org_guid), 200
+
+
+def bundle_dict(sr, grant_token, contract_guid, provider_org_guid):
+    """The download dict for one order. ONE shape for both channels: the
+    provider download (with its grant) and #1072's patient channel, which
+    passes None for grant_token, contract_guid and provider_org_guid so a
+    client that parses one parses the other."""
     return {
         'fhir_resource': sr.fhir_resource,
-        'grant_token': grant_data['grant_token'],
+        'grant_token': grant_token,
         'service_request_guid': sr.guid,
         'patient_guid': sr.patient_guid,
         'contract_guid': contract_guid,
@@ -191,7 +201,7 @@ def download_bundle(service_request_guid, provider_org_guid, contract_guid,
         # The order's Questionnaires INLINE, as frozen. The copies in
         # fhir_resource.contained are rewritten for R5 and re-identified.
         'questionnaires': questionnaire_service.for_download(sr),
-    }, 200
+    }
 
 
 _UCUM_PERIOD = {'h': 'h', 'd': 'd', 'wk': 'wk', 'mo': 'mo', 'min': 'min'}

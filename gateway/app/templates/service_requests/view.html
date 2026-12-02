@@ -436,6 +436,25 @@
 </div>
 {% endif %}
 
+{# #1072: send the order to the patient (patientapp.pdhc). Not a provider. #}
+{% if sr.status == 'active' and sr.kind != 'diagnosis-review' %}
+<div class="card" style="margin-top:1rem;">
+  <h3><i data-lucide="smartphone" style="width:1rem;height:1rem"></i> Skicka till patienten (patientappen)</h3>
+  {% if not sr.patient_org_guid %}
+  <p style="color:var(--text-muted);">Kan inte skickas till patienten: beställningen saknar patientens vårdenhet.</p>
+  {% elif patient_delivery %}
+  <p>Skickad {{ (patient_delivery.created_at or '')[:16]|replace('T', ' ') }}{% if patient_delivery.created_by_name %} av {{ patient_delivery.created_by_name }}{% endif %}.
+     Status: <span class="badge badge-info">{{ {'sent': 'skickad', 'in-progress': 'påbörjad', 'completed': 'klar'}.get(patient_delivery.status, patient_delivery.status) }}</span></p>
+  <p style="font-size:0.85rem; color:var(--text-muted);">Patienten ser uppgiften när hen loggat in i patientappen (inbjudan från vårdenheten).</p>
+  {% else %}
+  <form method="POST" action="{{ url_for('service_requests_web.send_to_patient_view', guid=sr.guid) }}" style="display:inline;">
+    <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Skicka uppgiften till patienten?')">Skicka till patienten</button>
+  </form>
+  <p style="font-size:0.85rem; color:var(--text-muted); margin-top:0.5rem;">Patienten ser uppgiften när hen loggat in i patientappen (inbjudan från vårdenheten).</p>
+  {% endif %}
+</div>
+{% endif %}
+
 {% if eligible_providers %}
 <div class="card" style="margin-top:1rem;">
   <h3><i data-lucide="search" style="width:1rem;height:1rem"></i> Eligible Providers</h3>

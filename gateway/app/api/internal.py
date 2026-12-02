@@ -278,3 +278,39 @@ def complete_diagnosis_review(sr_guid):
         sr.guid, source=g.source_service, ip_address=request.remote_addr,
         cdr_conditions=body['conditions'])
     return jsonify(result), code
+
+
+# ── #1072: the patient channel (gateway.pdhc → request.pdhc) ────────────
+#
+# Contract: plans/patientapp_patient_tasks.md, section "request.pdhc". The
+# internal key (gateway REQUEST_INTERNAL_SERVICE_KEY = INTERNAL_SERVICE_KEY);
+# gateway has already checked that the patient is listed at the care unit.
+# Unknown order, no delivery, revoked, another patient, order not active:
+# the same 404 {"error": "not_found"}.
+
+
+@internal_bp.route('/patient-channel/tasks', methods=['GET'])
+@requires_service_key
+def patient_channel_tasks():
+    from app.services import patient_channel_service as pcs
+    body, code = pcs.list_tasks(request.args.get('patient_guid'),
+                                ip_address=request.remote_addr)
+    return jsonify(body), code
+
+
+@internal_bp.route('/patient-channel/tasks/<sr_guid>', methods=['GET'])
+@requires_service_key
+def patient_channel_task(sr_guid):
+    from app.services import patient_channel_service as pcs
+    body, code = pcs.download(sr_guid, request.args.get('patient_guid'),
+                              ip_address=request.remote_addr)
+    return jsonify(body), code
+
+
+@internal_bp.route('/patient-channel/tasks/<sr_guid>/status', methods=['POST'])
+@requires_service_key
+def patient_channel_task_status(sr_guid):
+    from app.services import patient_channel_service as pcs
+    body, code = pcs.report_status(sr_guid, request.get_json(silent=True),
+                                   ip_address=request.remote_addr)
+    return jsonify(body), code

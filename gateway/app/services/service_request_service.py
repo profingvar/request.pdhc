@@ -469,7 +469,11 @@ def finalize_service_request(guid, user_guid=None, ip_address=None):
         details=details or None,
         ip_address=ip_address,
     )
+    from app.services import patient_channel_service
     for old in replaced:
+        patient_channel_service.audit_revoked(
+            old, getattr(old, '_revoked_patient_deliveries', []), user_guid,
+            f'order replaced by {sr.guid}')
         log_event(user_guid=user_guid, action='service_request.revoke',
                   resource_type='ServiceRequest', resource_guid=old.guid,
                   data_subject_guid=old.patient_guid,
@@ -494,7 +498,11 @@ def archive_service_request(guid, user_guid=None, ip_address=None):
 
     note_change(sr, user_guid, 'archived', 'archive')
     sr.status = 'archived'
+    # #1072: an archived order leaves the patient app too.
+    from app.services import patient_channel_service
+    ended = patient_channel_service.revoke_open_deliveries(sr)
     db.session.commit()
+    patient_channel_service.audit_revoked(sr, ended, user_guid, 'order archived')
 
     log_event(
         user_guid=user_guid,
@@ -539,6 +547,9 @@ def _revoke(sr, user_guid, reason, action='revoke'):
                     'revoke_cascade')
         child.status = 'revoked'
         child.fhir_resource = diagnosis_review.build_fhir_resource(child)
+    # #1072: and its open patient delivery, so the task leaves the patient app.
+    from app.services import patient_channel_service
+    sr._revoked_patient_deliveries = patient_channel_service.revoke_open_deliveries(sr)
     return open_reviews
 
 
@@ -565,6 +576,9 @@ def revoke_service_request(guid, user_guid=None, ip_address=None, reason=None):
 
     open_reviews = _revoke(sr, user_guid, reason)
     db.session.commit()
+    from app.services import patient_channel_service
+    patient_channel_service.audit_revoked(
+        sr, getattr(sr, '_revoked_patient_deliveries', []), user_guid, 'order revoked')
 
     details = {}
     if open_reviews:
@@ -653,14 +667,19 @@ def check_auto_archive():
         ServiceRequest.period_end < now,
     ).all()
 
+    from app.services import patient_channel_service
     count = 0
+    ended = []
     for sr in expired:
         note_change(sr, None, 'validity period ended', 'auto_archive_expired')
         sr.status = 'archived'
+        ended.append((sr, patient_channel_service.revoke_open_deliveries(sr)))
         count += 1
 
     if count:
         db.session.commit()
+        for sr, rows in ended:
+            patient_channel_service.audit_revoked(sr, rows, None, 'validity period ended')
         # #1054: this status change was the one without an audit row.
         for sr in expired:
             log_event(action='service_request.auto_archive',

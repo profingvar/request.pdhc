@@ -1821,3 +1821,15 @@ Operator decision 2026-12-02 (plans/dashboard_entry): the button carries ONLY th
 - dashboard 9ee63e1..14240e6 (overlay dash1066), record f7cb763 (rec1066), request cbfbdd4 (req1068, app+worker) after rc15 set DASHBOARD_BASE_URL. No migrations.
 - Smokes green before and after; record smoke 20/20; request login with a foreign next= goes only to sso with request's own callback.
 - Remaining: operator browser test.
+
+## 2026-12-02 #1072 — orders sent to the patient through patientapp.pdhc (request part; LOCAL, not deployed)
+
+Contract: `plans/patientapp_patient_tasks.md`, section "request.pdhc".
+
+- New table `service_request_patient_deliveries` (migration `7b3df81c3256`, down `sr_history_1054`, single head verified with `flask db heads`). At most one non-revoked delivery per order, enforced in code AND by a partial unique index.
+- SR page: block "Skicka till patienten (patientappen)" for an active order with `patient_org_guid`; `POST /service-requests/<g>/send-to-patient` with dispatch's caller checks (login, read_write, care-unit gate). Idempotent; every send (and refusal) audited.
+- Internal (`X-Service-Key`): `GET /api/v1/patient-channel/tasks`, `GET .../tasks/<sr>`, `POST .../tasks/<sr>/status`. Unknown / malformed / no delivery / revoked / another patient / order not active → the same `404 {"error":"not_found"}`. The download is `provider_feed_service.bundle_dict` (extracted from `download_bundle`) with grant_token/contract_guid/provider_org_guid null; no grant is issued. A `completed` delivery is not reopened by a later `in-progress` report.
+- FHIR performer gets `Patient/<guid>` while a non-revoked delivery exists (set on send; the stored resource is otherwise "as dispatched", so a revoke does not rebuild it).
+- Revoke, replace, archive, expiry auto-archive and both provider-driven auto-archives revoke an OPEN (sent/in-progress) delivery; a completed one stays completed (as completed diagnosis reviews do) and is no longer served because the order is not active.
+- The SR context gateway reads already answered for an order without a contract; now covered by a test.
+- Tests: full suite 684 passed before, 731 after (`tests/test_patient_channel_1072.py`, 47 new). 19 guards mutation-tested (each reverted, its test failed, restored).
