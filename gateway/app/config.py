@@ -117,6 +117,14 @@ class Config:
     # icd11.pdhc + X-Service-Key). Unset = the identity admits nobody.
     ICD11_PDHC_SERVICE_KEY = os.environ.get('ICD11_PDHC_SERVICE_KEY', '')
 
+    # #1068: "Tillbaka till patienten" on an order's page links to the
+    # patient's page in dashboard.pdhc: <DASHBOARD_BASE_URL>/dashboard/view/<guid>.
+    # A LINK for the browser, built only from this value and the order's own
+    # patient guid -- never from the query string (open redirect). NO default:
+    # unset means the link is absent, not guessed. Production value:
+    # https://dashboard.pdhc.se
+    DASHBOARD_BASE_URL = (os.environ.get('DASHBOARD_BASE_URL') or '').strip()
+
     # Provider delivery
     HMAC_SECRET = os.environ.get('HMAC_SECRET', SECRET_KEY)
     PAT_DEFAULT_EXPIRY_DAYS = int(os.environ.get('PAT_DEFAULT_EXPIRY_DAYS', '365'))

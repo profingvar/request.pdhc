@@ -28,7 +28,13 @@
   <h1>ServiceRequest
     <span class="badge badge-{% if sr.status == 'active' %}success{% elif sr.status == 'draft' %}warning{% elif sr.status == 'archived' or sr.status == 'revoked' %}secondary{% else %}info{% endif %}">{{ sr.status }}</span>
   </h1>
-  <a href="{{ url_for('service_requests_web.list_view') }}" class="btn btn-secondary">Back to list</a>
+  <div style="display:flex; gap:0.5rem; flex-wrap:nowrap;">
+    {# #1068: configured DASHBOARD_BASE_URL + this order's patient guid only. #}
+    {% if dashboard_patient_url %}
+    <a href="{{ dashboard_patient_url }}" class="btn btn-primary" id="back-to-patient">Tillbaka till patienten</a>
+    {% endif %}
+    <a href="{{ url_for('service_requests_web.list_view') }}" class="btn btn-secondary">Back to list</a>
+  </div>
 </div>
 
 <div class="grid-2" style="margin-top:1rem;">

@@ -47,6 +47,7 @@ insecure default** — the compose file refuses to start without it, #369):
 | `HMAC_SECRET` | grant-token signing; held **only** by request.pdhc (gateway delegates to `/internal/grant/validate`) |
 | `WEBHOOK_SECRETS_KEY` | Fernet key encrypting webhook signing secrets at rest |
 | `TICKET_API_KEY` | lets the worker file DLQ ops tickets (falls back to `~/.pdhc/ticket_api_key`) |
+| `DASHBOARD_BASE_URL` | `https://dashboard.pdhc.se` (#1068). The "Tillbaka till patienten" link on an order's page = `<value>/dashboard/view/<patient guid>`. Optional: unset = no link, never a guessed address |
 
 `AUTH_DISABLED=true` is honoured **only** with `FLASK_ENV=development` — the
 app refuses to boot with auth bypassed in any other environment (#91). Never

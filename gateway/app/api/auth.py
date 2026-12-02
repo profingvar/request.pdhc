@@ -14,13 +14,36 @@ from app.services.audit_service import log_event
 auth_bp = Blueprint('auth', __name__)
 
 
+def safe_next(url):
+    """#1068: where a completed login may return to -- THIS service only.
+
+    `next` arrives in the query string, so before #1068 `/login?next=<anywhere>`
+    sent a freshly logged-in user to any address (an open redirect). The 401
+    handler passes `request.url`, an absolute URL on this host, which is what
+    carries `/service-requests/create?patient=<guid>` from dashboard's
+    "Beställ vård" through the SSO round-trip. Same host, or a relative path;
+    anything else falls back to the start page.
+    """
+    from urllib.parse import urlsplit
+    fallback = url_for('main.dashboard')
+    url = (url or '').strip()
+    if not url or '\\' in url or any(ord(ch) < 32 for ch in url):
+        return fallback
+    parts = urlsplit(url)
+    if not parts.scheme and not parts.netloc:
+        return url if url.startswith('/') and not url.startswith('//') else fallback
+    if parts.scheme in ('http', 'https') and parts.netloc == request.host:
+        return url
+    return fallback
+
+
 @auth_bp.route('/login', methods=['GET'])
 def login():
     """Initiate SSO login handshake."""
     if current_app.config.get('AUTH_DISABLED'):
         return redirect(url_for('main.dashboard'))
 
-    next_url = request.args.get('next', url_for('main.dashboard'))
+    next_url = safe_next(request.args.get('next'))
     state = str(uuid.uuid4())
     session['sso_state'] = state
     session['sso_next'] = next_url
@@ -77,7 +100,7 @@ def callback():
         ip_address=request.remote_addr,
     )
 
-    next_url = session.pop('sso_next', url_for('main.dashboard'))
+    next_url = safe_next(session.pop('sso_next', None))
     return redirect(next_url)
 
 

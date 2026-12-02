@@ -26,6 +26,9 @@
 #}
 <form method="GET" action="{{ url_for('service_requests_web.create_view') }}"
       style="max-width:40rem;" id="org-scope-form">
+  {# #1068: a patient from dashboard's "Beställ vård" survives the unit choice.
+     The value is the server-validated guid, never the raw query string. #}
+  {% if remembered_patient %}<input type="hidden" name="patient" value="{{ remembered_patient }}">{% endif %}
   <div class="form-group">
     <label for="org">Care unit{% if is_su_admin %} (all — you are SU admin){% endif %}</label>
     {% if caller_orgs and caller_orgs|length > 1 %}
@@ -59,6 +62,9 @@
 
   <div class="form-group">
     <label for="patient_guid">Patient</label>
+    {% if patient_notice %}
+      <p class="flash flash-warning" role="status" id="patient-notice" style="margin:0 0 0.5rem 0;">{{ patient_notice }}</p>
+    {% endif %}
     {% if patient_list_error %}
       {#
         An empty selector must never stand in for "we could not ask ips".
@@ -84,7 +90,7 @@
           {% set fam = p.get('family_name', '') %}
           {% set giv = p.get('given_name', '') %}
           {% set display = (fam ~ ', ' ~ giv) if (fam or giv) else pid %}
-          <option value="{{ pid }}">{{ display }}{% if p.get('birth_date') %} ({{ p.get('birth_date') }}){% endif %}</option>
+          <option value="{{ pid }}"{% if preselected_patient and pid == preselected_patient %} selected{% endif %}>{{ display }}{% if p.get('birth_date') %} ({{ p.get('birth_date') }}){% endif %}</option>
         {% endfor %}
       </select>
       <p style="font-size:0.85em; color:var(--text-muted); margin-top:0.4rem;">

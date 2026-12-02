@@ -19,6 +19,7 @@ from app.services import diagnosis_review
 from app.services.audit_service import log_event
 from app.models.service_request_models import ServiceRequest
 import functools
+import re
 from app.services.reform_scope import (
     caller_org_ids as _caller_org_ids,
     caller_org_names as _caller_org_names,
@@ -77,6 +78,60 @@ def web_sr_patient_gate(verb):
         return inner
     return wrap
 
+
+
+# ── #1068: "Beställ vård" from dashboard opens this page with ?patient=<guid>.
+#
+# The address is a SUGGESTION, never a grant. The patient is preselected only
+# when it is in the list this page builds itself for the selected care unit
+# and this user; everything else gets a message and no preselection. The POST
+# is gated on its own (patient_access.evaluate), whatever the form says.
+# A malformed value is never echoed, logged or stored: a personnummer pasted
+# into the address must not reach the page, the audit log or the app log.
+_GUID_RE = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+                      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+
+PRESELECT_MSG = {
+    'malformed': ('Länken innehöll inget giltigt patient-id, så ingen patient är '
+                  'förvald. Välj patienten i listan.'),
+    'not_in_unit': ('Patienten i länken finns inte bland patienterna för den valda '
+                    'vårdenheten, så ingen patient är förvald. Kontrollera vårdenheten '
+                    'eller välj patienten i listan.'),
+    'not_yours': ('Patienten i länken är inte listad vid någon av dina vårdenheter, '
+                  'så ingen patient är förvald.'),
+    'choose_unit': ('Patienten är listad vid flera av dina vårdenheter. Välj vårdenhet '
+                    'ovan, så förväljs patienten.'),
+    'unverified': ('Patientens vårdenhet kunde inte kontrolleras just nu (patientregistret '
+                   'svarade inte), så ingen patient är förvald.'),
+}
+
+
+def _parse_guid(raw):
+    """A well-formed guid, lower-cased, or None. Never returns the raw value."""
+    raw = (raw or '').strip()
+    return raw.lower() if _GUID_RE.match(raw) else None
+
+
+def dashboard_patient_url(patient_guid):
+    """#1068: the patient's page in dashboard.pdhc, or None.
+
+    Built ONLY from the configured DASHBOARD_BASE_URL and the order's own
+    patient guid. No query parameter is read: a return address taken from the
+    URL would be an open redirect. Unset base -> None (the link is absent).
+    """
+    base = (current_app.config.get('DASHBOARD_BASE_URL') or '').strip().rstrip('/')
+    guid = _parse_guid(patient_guid)
+    if not base or not guid or not base.startswith(('https://', 'http://')):
+        return None
+    return f'{base}/dashboard/view/{guid}'
+
+
+def _audit_preselect_refused(reason, patient_guid=None):
+    log_event(user_guid=get_current_user_guid(),
+              action='service_request.web.create.preselect_refused',
+              resource_type='Patient', resource_guid=patient_guid,
+              data_subject_guid=patient_guid, ip_address=request.remote_addr,
+              details={'reason': reason})
 
 
 _SSO_ORG_CACHE = {}
@@ -265,6 +320,26 @@ def create_view():
                 if caller_org_ids_list:
                     requesting_org_guid = caller_org_ids_list[0]
 
+            # #1068: the form's patient is re-checked here, whatever the page
+            # preselected — the same one rule as POST /ServiceRequest (#981).
+            # Before #1068 this web POST checked the care unit but not the
+            # patient, so any patient guid could be posted.
+            decision = patient_access.evaluate(blob, patient_guid)
+            if not decision.allowed:
+                log_event(user_guid=get_current_user_guid(),
+                          action='service_request.web.create.denied',
+                          resource_type='ServiceRequest',
+                          data_subject_guid=patient_guid,
+                          ip_address=request.remote_addr,
+                          details={'reason': decision.reason, **decision.details})
+                flash({'patient_not_found': 'Patienten finns inte i patientregistret.',
+                       'ips_lookup_failed': ('Patientens vårdenhet kunde inte kontrolleras '
+                                             'just nu; försök igen strax.'),
+                       }.get(decision.reason,
+                             'Patienten är inte listad vid någon av dina vårdenheter '
+                             '(PDL 4 kap. 1-2 §§).'), 'danger')
+                return redirect(url_for('service_requests_web.create_view'))
+
             org_guid = requesting_org_guid
             org_name = caller_org_names_map.get(org_guid)  # M0 #419: paired
             user_name = blob.get('display_name', blob.get('email', '')) if blob else None
@@ -340,6 +415,37 @@ def create_view():
     if not selected_org and len(org_clinics) == 1:
         selected_org = org_clinics[0]['org_guid']
 
+    # #1068: ?patient=<guid> from dashboard's "Beställ vård".
+    raw_patient = request.args.get('patient')
+    wanted_patient = _parse_guid(raw_patient)
+    patient_notice = None
+    if raw_patient and raw_patient.strip() and not wanted_patient:
+        patient_notice = PRESELECT_MSG['malformed']
+        _audit_preselect_refused('malformed_patient_guid')  # the value is NOT logged
+    if wanted_patient and not selected_org and patient_list_error is None:
+        # No unit given: pick the user's unit that holds the patient, from the
+        # same ips assignment read the POST gate uses (patient_access).
+        pairs, ips_status = patient_service.get_patient_clinic_orgs(wanted_patient)
+        if ips_status >= 500:
+            patient_notice = PRESELECT_MSG['unverified']
+            _audit_preselect_refused('ips_lookup_failed', wanted_patient)
+            wanted_patient = None
+        else:
+            # 404 and "no overlap" read the same, so the page does not tell a
+            # caller whether a patient outside their units exists.
+            units = sorted({str(o) for _c, o in pairs if o} & allowed_orgs) \
+                if ips_status == 200 else []
+            if len(units) == 1:
+                selected_org = units[0]
+            elif len(units) > 1:
+                patient_notice = PRESELECT_MSG['choose_unit']  # patient remembered
+            else:
+                patient_notice = PRESELECT_MSG['not_yours']
+                _audit_preselect_refused(
+                    'patient_not_found' if ips_status == 404 else 'patient_org_mismatch',
+                    wanted_patient)
+                wanted_patient = None
+
     if selected_org and patient_list_error is None:
         # An organisation can own more than one clinic; union their patients
         # and de-duplicate, because the caller picked the ORGANISATION.
@@ -361,6 +467,20 @@ def create_view():
                 str(selected_org)[:8], e)
         patients.sort(key=lambda x: ((x.get('family_name') or '').lower(),
                                      (x.get('given_name') or '').lower()))
+
+    # #1068: preselect ONLY a patient in the list just built for this unit and
+    # this user. The list is the authority; the address never is.
+    preselected_patient = None
+    if wanted_patient and selected_org and patient_list_error is None:
+        for pt in patients:
+            g = str(pt.get('guid') or pt.get('id') or '')
+            if g.lower() == wanted_patient:
+                preselected_patient = g
+                break
+        if preselected_patient is None:
+            patient_notice = PRESELECT_MSG['not_in_unit']
+            _audit_preselect_refused('not_in_unit_list', wanted_patient)
+        wanted_patient = None
 
     plandefs_data, _ = plan_definition_service.list_plan_definitions()
     if isinstance(plandefs_data, dict):
@@ -410,6 +530,10 @@ def create_view():
                            caller_orgs=caller_orgs,
                            selected_org=selected_org,
                            patient_list_error=patient_list_error,
+                           # #1068: validated guid only, never the raw query value
+                           preselected_patient=preselected_patient,
+                           remembered_patient=wanted_patient,
+                           patient_notice=patient_notice,
                            is_su_admin=is_su)
 
 
@@ -484,7 +608,9 @@ def view_detail(guid):
                            eligible_providers=eligible,
                            # #1023: the patient link follows the configured EPS address
                            # (EPS_BASE_URL, falling back to IPS_BASE_URL), never a literal host.
-                           eps_admin_base=(current_app.config.get('IPS_BASE_URL') or '').rstrip('/'))
+                           eps_admin_base=(current_app.config.get('IPS_BASE_URL') or '').rstrip('/'),
+                           # #1068: configured base + this order's patient; never from the query
+                           dashboard_patient_url=dashboard_patient_url(data.get('patient_guid')))
 
 
 def _timeline_lines_for_js(tl):
