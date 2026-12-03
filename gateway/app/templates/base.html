@@ -6,31 +6,50 @@
   <title>{% block title %}request.pdhc{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pdhc.css') }}">
   <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    /* #1069: the same two bars as dashboard.pdhc (copied, not shared - there is
+       deliberately no shared library across the PDHC services). */
+    .pdhc-bars { position: sticky; top: 0; z-index: 100; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    nav.pdhc-row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center;
+      justify-content: flex-start; gap: 1rem; overflow-x: auto; white-space: nowrap;
+      position: static; box-shadow: none; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+    nav.pdhc-row > * { flex: 0 0 auto; }
+    nav.pdhc-sub { background: var(--primary-dark); padding: 0.3rem 1.25rem; gap: 1.1rem; }
+    nav.pdhc-sub a { color: white; font-size: 0.85rem; opacity: 0.9; }
+    nav.pdhc-sub a.active { opacity: 1; font-weight: 700; text-decoration: underline; }
+  </style>
   {% block head %}{% endblock %}
 </head>
 <body>
-  <nav>
-    <div style="display:flex;align-items:center;gap:0.6rem;">
-      <a class="brand" href="https://www.pdhc.se/services.html" style="opacity:0.75;font-size:0.85em;">PDHC</a>
-      <span style="color:rgba(255,255,255,0.3);">/</span>
-      <a class="brand" href="{{ url_for('main.dashboard') }}">Request</a>
+  {# #1069, the common menu rules (operator 2026-12-02), as dashboard.pdhc:
+     row 1 starts with "PDHC / services" and holds only GLOBAL choices (who is
+     logged in, the admin-only provider page, logout); row 2 holds the compact
+     choices within request. Neither row ever wraps: at phone or iPad width a
+     row scrolls sideways inside itself (the classes outrank pdhc.css's
+     narrow-screen `nav { flex-direction: column }`). #}
+  <header class="pdhc-bars">
+  <nav class="pdhc-row pdhc-top" id="nav-top">
+    <a href="https://www.pdhc.se/services.html" id="nav-services" style="color:white;font-size:0.9rem;">PDHC / services</a>
+    <a href="{{ url_for('main.dashboard') }}" style="color:white;font-weight:700;font-size:1rem;">Request</a>
+    {% if current_user.is_authenticated and current_user.role == 'admin' %}
+    <a href="{{ url_for('api_docs.api_reference') }}" id="nav-api" style="color:white;font-size:0.9rem;{% if request.blueprint == 'api_docs' %}text-decoration:underline;{% endif %}">API</a>
+    {% endif %}
+    {% if current_user.is_authenticated %}
+    <div style="margin-left:auto;display:flex;align-items:center;gap:0.75rem;">
+      <span id="nav-user" style="color:white;font-size:0.9rem;">{{ current_user.display_name or current_user.email or '' }}</span>
+      <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline;margin:0">
+        <button type="submit" class="btn btn-sm btn-secondary">Logout</button>
+      </form>
     </div>
-    <ul class="nav-links">
-      <li><a href="{{ url_for('main.dashboard') }}" {% if request.endpoint == 'main.dashboard' %}class="active"{% endif %}>Dashboard</a></li>
-      <li><a href="{{ url_for('patients_web.list_patients') }}" {% if request.blueprint == 'patients_web' %}class="active"{% endif %}>Patients</a></li>
-      <li><a href="{{ url_for('service_requests_web.list_view') }}" {% if request.blueprint == 'service_requests_web' %}class="active"{% endif %}>ServiceRequests</a></li>
-      <li><a href="{{ url_for('docs.docs_index') }}" {% if request.blueprint == 'docs' %}class="active"{% endif %}>Docs</a></li>
-      <li><a href="{{ url_for('api_docs.api_reference') }}" {% if request.blueprint == 'api_docs' %}class="active"{% endif %}>API</a></li>
-      <li class="nav-separator"></li>
-      {% if current_user.is_authenticated %}
-      <li>
-        <form method="POST" action="{{ url_for('auth.logout') }}" style="display:inline">
-          <button type="submit" class="btn btn-sm btn-secondary">Logout</button>
-        </form>
-      </li>
-      {% endif %}
-    </ul>
+    {% endif %}
   </nav>
+  <nav class="pdhc-row pdhc-sub" id="nav-service" aria-label="request.pdhc">
+    <a href="{{ url_for('main.dashboard') }}" {% if request.endpoint == 'main.dashboard' %}class="active" aria-current="page"{% endif %}>Dashboard</a>
+    <a href="{{ url_for('patients_web.list_patients') }}" {% if request.blueprint == 'patients_web' %}class="active" aria-current="page"{% endif %}>Patients</a>
+    <a href="{{ url_for('service_requests_web.list_view') }}" {% if request.blueprint == 'service_requests_web' %}class="active" aria-current="page"{% endif %}>ServiceRequests</a>
+    <a href="{{ url_for('docs.docs_index') }}" {% if request.blueprint == 'docs' %}class="active" aria-current="page"{% endif %}>Docs</a>
+  </nav>
+  </header>
 
   <div class="container-wide">
     {% with messages = get_flashed_messages(with_categories=true) %}
