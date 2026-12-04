@@ -37,15 +37,17 @@ def test_new_name_wins(clean_env):
     assert _eps_env("BASE_URL", "d") == "http://eps.test"
 
 
-def test_old_name_still_works(clean_env):
+# Phase 4 (#1028, 2026-12-04): the IPS_* fallback is REMOVED. Each test that
+# proved the old name still worked now proves the old name is never read.
+def test_old_name_is_never_read(clean_env):
     clean_env.setenv("IPS_API_KEY", "old-key")
-    assert _eps_env("API_KEY", "") == "old-key"
+    assert _eps_env("API_KEY", "") == ""
 
 
-def test_empty_new_name_falls_back_to_old(clean_env):
+def test_empty_new_name_does_not_fall_back(clean_env):
     clean_env.setenv("EPS_API_KEY", "")
     clean_env.setenv("IPS_API_KEY", "old-key")
-    assert _eps_env("API_KEY", "") == "old-key"
+    assert _eps_env("API_KEY", "") == ""
 
 
 def test_both_unset_gives_the_default(clean_env):
@@ -53,11 +55,10 @@ def test_both_unset_gives_the_default(clean_env):
     assert _eps_env("BASE_URL", "d") == "d"
 
 
-def test_empty_old_name_reads_as_empty_as_before(clean_env):
-    # Before #1023 this was os.environ.get('IPS_BASE_URL', default): an empty
-    # value stayed empty rather than turning into the default.
+def test_an_old_name_alone_gives_the_default(clean_env):
+    # The old name is not consulted at all: only EPS_<name>, else the default.
     clean_env.setenv("IPS_BASE_URL", "")
-    assert _eps_env("BASE_URL", "d") == ""
+    assert _eps_env("BASE_URL", "d") == "d"
 
 
 def _config_in_fresh_process(env_overrides):
@@ -80,10 +81,10 @@ def test_config_prefers_eps_names():
     assert (url, key) == ("http://eps.test", "new-key")
 
 
-def test_config_still_reads_ips_names():
+def test_config_never_reads_the_ips_names():
     url, key = _config_in_fresh_process({
         "IPS_BASE_URL": "http://ips.test", "IPS_API_KEY": "old-key"})
-    assert (url, key) == ("http://ips.test", "old-key")
+    assert url != "http://ips.test" and key != "old-key"
 
 
 def test_config_with_neither_set_has_no_key():

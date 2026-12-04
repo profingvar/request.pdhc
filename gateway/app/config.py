@@ -32,21 +32,14 @@ def _session_cookie_secure(production: bool) -> bool:
 
 
 def _eps_env(name: str, default: str = '') -> str:
-    """#1023 (epic #1015): ips.pdhc is becoming eps.pdhc. Read EPS_<name>
-    first and fall back to the deprecated IPS_<name>, so a deployment that
-    carries only the old name behaves exactly as before.
-
-    An EMPTY EPS_<name> counts as unset and falls through to IPS_<name>.
-    The IPS_ branch is os.environ.get unchanged: an empty IPS_<name> still
-    reads as empty, and both absent gives `default` — the same value the
-    old single read gave. No new default is invented here (#833).
+    """#1023 (epic #1015): ips.pdhc was renamed eps.pdhc. EPS_<name>, else
+    `default`. The deprecated IPS_<name> fallback was REMOVED in phase 4
+    (#1028, 2026-12-04): no service had used the old name since 2026-11-21.
 
     The config KEYS stay IPS_BASE_URL / IPS_API_KEY; only the environment
-    names change. The IPS_ fallback is removed in phase 4 of #1015."""
-    new = os.environ.get(f'EPS_{name}')
-    if new:
-        return new
-    return os.environ.get(f'IPS_{name}', default)
+    names changed. No new default is invented here (#833)."""
+    value = os.environ.get(f'EPS_{name}')
+    return default if value is None else value
 
 
 class Config:
