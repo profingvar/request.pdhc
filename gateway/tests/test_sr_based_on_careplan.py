@@ -88,3 +88,13 @@ def test_backfill_links_old_requests_dry_run_first(app, plan_stub):
         a, b, c = (_db.session.get(ServiceRequest, sr.id) for sr in old)
         assert a.care_plan_guid and a.care_plan_guid == b.care_plan_guid != c.care_plan_guid
         assert link_existing(apply=False)["requests"] == 0          # idempotent
+
+
+def test_to_dict_exposes_care_plan_guid(app, plan_stub):
+    """#1093: the dashboard journal reads the order's vårdplan from to_dict to
+    show it under the plan. Additive — the key is present and equals the FK."""
+    with app.app_context():
+        sr = _create("pat-cp-todict")
+        d = sr.to_dict()
+        assert "care_plan_guid" in d
+        assert d["care_plan_guid"] == sr.care_plan_guid and sr.care_plan_guid

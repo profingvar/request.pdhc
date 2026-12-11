@@ -739,3 +739,7 @@ false for 11 files; a hand survey cannot be the gate here.
 - 2026-12-02 #1072 gateway/app/models/service_request_models.py (ServiceRequestPatientDelivery), gateway/migrations/versions/7b3df81c3256_sr_patient_deliveries_1072.py (NEW), gateway/app/services/patient_channel_service.py (NEW), gateway/app/api/internal.py (patient-channel endpoints), gateway/app/services/provider_feed_service.py (bundle_dict), gateway/app/services/fhir_builder_service.py (Patient performer), gateway/app/services/service_request_service.py, gateway/app/services/completion_service.py, gateway/app/services/push_service.py (delivery revoke cascade), gateway/app/routes/service_requests.py (send-to-patient), gateway/app/templates/service_requests/view.html, gateway/tests/test_patient_channel_1072.py (NEW, 47), progress.md, changed_files.md
 
 - 2026-12-04 #1028 (phase 4 of #1015): EPS_* only - the IPS_* environment fallback is removed; fallback tests flipped to "never read"; .env.example note
+
+# #1093 (dashboard plan-länk): expose care_plan_guid 2026-12-11
+gateway/app/models/service_request_models.py    # ServiceRequest.to_dict() bär care_plan_guid (additivt)
+gateway/tests/test_sr_based_on_careplan.py       # +to_dict-test för care_plan_guid

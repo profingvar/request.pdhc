@@ -109,6 +109,9 @@ class ServiceRequest(db.Model):
             'patient_excerpt': self.patient_excerpt,
             'plan_definition_guid': self.plan_definition_guid,
             'plan_definition_snapshot': self.plan_definition_snapshot,
+            # #1093: the patient CarePlan (vårdplan) this order is bound to, so the
+            # dashboard journal can show the order under its plan. Additive.
+            'care_plan_guid': self.care_plan_guid,
             'fhir_resource': self.fhir_resource,
             'contract_guid': self.contract_guid,
             'requester_user_guid': self.requester_user_guid,

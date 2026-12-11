@@ -1833,3 +1833,10 @@ Contract: `plans/patientapp_patient_tasks.md`, section "request.pdhc".
 - Revoke, replace, archive, expiry auto-archive and both provider-driven auto-archives revoke an OPEN (sent/in-progress) delivery; a completed one stays completed (as completed diagnosis reviews do) and is no longer served because the order is not active.
 - The SR context gateway reads already answered for an order without a contract; now covered by a test.
 - Tests: full suite 684 passed before, 731 after (`tests/test_patient_channel_1072.py`, 47 new). 19 guards mutation-tested (each reverted, its test failed, restored).
+
+## #1093 (dashboard plan-länk): ServiceRequest.to_dict().care_plan_guid — 2026-12-11
+Dashboardens journal (#1093) visar vilken vårdplan en beställning hör till. ServiceRequest
+band redan till en CarePlan (ensure_care_plan, 2026-11-19) men to_dict() exponerade inte
+fältet. Additivt tillägg: 'care_plan_guid': self.care_plan_guid. Svit 736 grön; nytt test
+bevisat falla utan fältet. DEPLOY: rebuild app+worker, fält live i båda, health 200, smoke 8/8.
+DEPS: 5 godartade transitiver bumpade (opinnade). Rollback: request-app:pre1093 + fil-backup.
