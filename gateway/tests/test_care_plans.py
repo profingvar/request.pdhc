@@ -205,3 +205,46 @@ class TestServiceRequestCarePlanGuidColumn:
             db.session.add(sr)
             db.session.commit()
             assert sr.care_plan_guid == cp_guid
+
+
+class TestEndCarePlan:
+    """careplan end/archive — CDR data is untouched; open SRs are revoked."""
+
+    def _active_plan_with_sr(self, client, app, patient='pat-end'):
+        from app.models.service_request_models import ServiceRequest
+        with _patch_plandef():
+            cr = client.post('/api/v1/careplans', json={
+                'patient_guid': patient, 'plan_definition_guid': 'pd-end',
+                'status': 'active'})
+        guid = cr.get_json()['guid']
+        with app.app_context():
+            sr = ServiceRequest(patient_guid=patient, plan_definition_guid='pd-end',
+                                requester_user_guid='u-end', care_plan_guid=guid,
+                                status='active')
+            db.session.add(sr)
+            db.session.commit()
+            return guid, sr.guid
+
+    def test_end_sets_terminal_status_and_revokes_open_srs(self, client, app):
+        from app.models.service_request_models import ServiceRequest
+        guid, sr_guid = self._active_plan_with_sr(client, app)
+        r = client.post(f'/api/v1/careplans/{guid}/end', json={'status': 'completed'})
+        assert r.status_code == 200, r.get_data(as_text=True)
+        body = r.get_json()
+        assert body['status'] == 'completed'
+        assert body['service_requests_revoked'] == 1
+        assert client.get(f'/api/v1/careplans/{guid}').get_json()['status'] == 'completed'
+        with app.app_context():
+            assert ServiceRequest.query.filter_by(guid=sr_guid).first().status == 'revoked'
+
+    def test_end_rejects_bad_status(self, client, app):
+        guid, _ = self._active_plan_with_sr(client, app, patient='pat-end2')
+        assert client.post(f'/api/v1/careplans/{guid}/end',
+                           json={'status': 'active'}).status_code == 400
+
+    def test_end_of_an_already_ended_plan_is_409(self, client, app):
+        guid, _ = self._active_plan_with_sr(client, app, patient='pat-end3')
+        assert client.post(f'/api/v1/careplans/{guid}/end',
+                           json={'status': 'revoked'}).status_code == 200
+        assert client.post(f'/api/v1/careplans/{guid}/end',
+                           json={'status': 'completed'}).status_code == 409
