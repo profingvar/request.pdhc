@@ -289,12 +289,20 @@ def complete_diagnosis_review(sr_guid):
 # the same 404 {"error": "not_found"}.
 
 
+def _proxy_actor():
+    """#1104: the next-of-kin relative's sso user_guid, when the patientapp is
+    reading on the patient's behalf (``X-Acting-Proxy-User-Guid``), else None.
+    Its presence makes a read audit as a proxy and refuses the report route."""
+    return (request.headers.get('X-Acting-Proxy-User-Guid') or '').strip() or None
+
+
 @internal_bp.route('/patient-channel/tasks', methods=['GET'])
 @requires_service_key
 def patient_channel_tasks():
     from app.services import patient_channel_service as pcs
-    body, code = pcs.list_tasks(request.args.get('patient_guid'),
-                                ip_address=request.remote_addr)
+    body, code = pcs.list_tasks(
+        request.args.get('patient_guid'), ip_address=request.remote_addr,
+        proxy_user_guid=_proxy_actor())
     return jsonify(body), code
 
 
@@ -303,7 +311,8 @@ def patient_channel_tasks():
 def patient_channel_task(sr_guid):
     from app.services import patient_channel_service as pcs
     body, code = pcs.download(sr_guid, request.args.get('patient_guid'),
-                              ip_address=request.remote_addr)
+                              ip_address=request.remote_addr,
+                              proxy_user_guid=_proxy_actor())
     return jsonify(body), code
 
 
@@ -312,5 +321,6 @@ def patient_channel_task(sr_guid):
 def patient_channel_task_status(sr_guid):
     from app.services import patient_channel_service as pcs
     body, code = pcs.report_status(sr_guid, request.get_json(silent=True),
-                                   ip_address=request.remote_addr)
+                                   ip_address=request.remote_addr,
+                                   proxy_user_guid=_proxy_actor())
     return jsonify(body), code

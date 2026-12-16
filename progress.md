@@ -1840,3 +1840,24 @@ band redan till en CarePlan (ensure_care_plan, 2026-11-19) men to_dict() exponer
 fältet. Additivt tillägg: 'care_plan_guid': self.care_plan_guid. Svit 736 grön; nytt test
 bevisat falla utan fältet. DEPLOY: rebuild app+worker, fält live i båda, health 200, smoke 8/8.
 DEPS: 5 godartade transitiver bumpade (opinnade). Rollback: request-app:pre1093 + fil-backup.
+
+---
+
+#1104 (2026-12-16) — anhörig read surface, step 3/5 (request patient-channel).
+A next-of-kin RELATIVE reads the #1072 patient tasks/flöde READ-ONLY. The
+patientapp (having verified the active eps grant) calls the SAME patient-channel
+reads with header X-Acting-Proxy-User-Guid = <relative sso user_guid>. The read
+routes (list_tasks, download) record the proxy actor in the audit
+(user_guid=proxy, data_subject=patient, details.actor_type='proxy'); the report
+route (report_status) REFUSES a proxy by name (403 proxy_read_only, nothing
+mutated, logged patient_channel.status.refused). The patient-unit check is
+unchanged. GRANT ENFORCEMENT IS PATIENTAPP-BROKERED for v1: request trusts its
+own service key and only records/limits the proxy; a future hardening could have
+request re-verify the grant via eps (noted in list_tasks). Tests: +4 in
+test_patient_channel_1072.py; 3 proven to FAIL against the reverted fix (proxy
+actor recorded; patient read not a proxy; proxy refused on report). Full request
+suite 744 pass. NOT DEPLOYED (parent orchestrates). DEPLOY: overlay image FROM
+request-app:latest + COPY the 2 app files (patient_channel_service.py,
+api/internal.py), then recreate BOTH app and worker containers (the worker shares
+the image; the change is in app code only, but recreate it to keep the image
+consistent — no behavioural change in the worker). No .env change.
