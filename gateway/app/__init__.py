@@ -258,13 +258,16 @@ def create_app(testing=False):
     def seed_1177_pat():
         """Issue a push PAT for 1177.pdhc.se webhook delivery."""
         from app.services.pat_service import issue_pat
+        push_auth_key = app.config.get('FORMS_1177_API_KEY')
+        if not push_auth_key:
+            raise click.ClickException('FORMS_1177_API_KEY is not set')
         data, status = issue_pat(
             provider_org_guid='14b25a1f-63b4-4369-810b-15388d22947b',
             contract_guid='df1e2436-4fb8-4a31-a06b-d89f9efc1800',
             scopes='read,write',
             delivery_mode='push',
             push_endpoint_url='https://1177.pdhc.se/api/webhook/inbound',
-            push_auth_key='da0469ff-9ec2-4e31-b210-69550753297f',
+            push_auth_key=push_auth_key,
             created_by_user_guid='system',
         )
         if status == 201:
