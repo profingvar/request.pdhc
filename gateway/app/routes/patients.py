@@ -1,9 +1,9 @@
 import re
 
 from flask import (Blueprint, current_app, render_template, request, redirect,
-                   url_for, flash)
+                   url_for, flash, abort)
 from app.middleware.auth_middleware import requires_auth, requires_role
-from app.services import care_hierarchy_service, patient_service
+from app.services import care_hierarchy_service, patient_gate, patient_service
 from app.services.audit_service import log_event
 from app.services.auth_service import (get_current_user_guid,
                                        get_upstream_token)
@@ -40,11 +40,23 @@ def _personnummer_shape_problem(value):
 patients_web_bp = Blueprint('patients_web', __name__)
 
 
+def _require_patient(guid, verb):
+    refused = patient_gate.check_patient(guid, verb)
+    if refused:
+        abort(refused[1])
+
+
 @patients_web_bp.route('/patients')
 @requires_auth
 def list_patients():
     params = dict(request.args)
     data, status = patient_service.list_patients(params)
+    if status == 200:
+        data, status = patient_gate.scope_patient_list(data)
+        if status != 200:
+            if status != 502:
+                abort(status)
+            flash(data['message'], 'danger')
     patients = []
     if status == 200:
         if isinstance(data, dict) and data.get('resourceType') == 'Bundle':
@@ -79,6 +91,7 @@ def view_patient(guid):
     empty field. "This patient has no caregiver" and "we could not ask sso"
     look identical in a table and mean opposite things.
     """
+    _require_patient(guid, 'read')
     data, status = patient_service.get_patient(guid)
     if status != 200:
         flash(f"Error loading patient: {data.get('message', 'Unknown error')}", 'danger')
@@ -254,6 +267,7 @@ def create_patient():
 @requires_auth
 @requires_role('read_write')
 def edit_patient(guid):
+    _require_patient(guid, 'update' if request.method == 'POST' else 'read')
     if request.method == 'POST':
         payload = {
             'resourceType': 'Patient',
@@ -291,6 +305,7 @@ def edit_patient(guid):
 @requires_auth
 @requires_role('read_write')
 def delete_patient(guid):
+    _require_patient(guid, 'delete')
     data, status = patient_service.delete_patient(guid)
     if status == 200:
         log_event(

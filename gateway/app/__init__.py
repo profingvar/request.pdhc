@@ -7,6 +7,7 @@ from flask_login import LoginManager
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from dotenv import load_dotenv
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 db = SQLAlchemy()
 migrate = Migrate()
@@ -25,6 +26,18 @@ def create_app(testing=False):
         app.config['SQLALCHEMY_DATABASE_URI'] = app.config.get(
             'TEST_DATABASE_URL', app.config['SQLALCHEMY_DATABASE_URI']
         )
+
+    # One trusted proxy: the host nginx, which appends X-Forwarded-For and
+    # sets X-Forwarded-Proto. Without this every client shares the proxy's
+    # address for rate limiting and in the audit log. X-Forwarded-Host is not
+    # trusted: nginx does not set it, so a client could.
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+    if not os.environ.get('HMAC_SECRET'):
+        app.logger.warning(
+            'HMAC_SECRET is not set: data-exchange grants are signed with '
+            'FLASK_SECRET_KEY. Set a separate HMAC_SECRET; changing it '
+            'invalidates grants already issued.')
 
     db.init_app(app)
     migrate.init_app(app, db)

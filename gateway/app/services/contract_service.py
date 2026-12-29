@@ -1,3 +1,5 @@
+from urllib.parse import urljoin, urlsplit, urlunsplit
+
 import requests
 from flask import current_app
 
@@ -14,14 +16,54 @@ def _contract_url(path=''):
     return f"{base}/fhir/Contract{path}"
 
 
+PAGE_SIZE = 200
+MAX_PAGES = 50
+
+
+def _next_page_url(bundle, current_url):
+    """The Bundle's `next` link, forced onto CONTRACT_BASE_URL's origin.
+
+    The request carries session headers, so they never follow a link to
+    another host (contract.pdhc may also advertise an internal one).
+    """
+    for link in bundle.get('link') or []:
+        if link.get('relation') == 'next' and link.get('url'):
+            nxt = urlsplit(urljoin(current_url, link['url']))
+            base = urlsplit(_contract_url())
+            return urlunsplit((base.scheme, base.netloc, nxt.path, nxt.query, ''))
+    return None
+
+
 def list_contracts():
-    """List all contracts from contract.pdhc."""
+    """List ALL contracts from contract.pdhc, following Bundle pages."""
+    url = f'{_contract_url()}?_count={PAGE_SIZE}'
+    contracts, seen = [], set()
     try:
-        resp = requests.get(_contract_url(), headers=_headers(), timeout=15)
-        resp.raise_for_status()
-        data = resp.json()
-        entries = data.get('entry', [])
-        return [e.get('resource', e) for e in entries], 200
+        for _page in range(MAX_PAGES):
+            resp = requests.get(url, headers=_headers(), timeout=15)
+            resp.raise_for_status()
+            data = resp.json()
+            added = 0
+            for entry in data.get('entry', []):
+                resource = entry.get('resource', entry)
+                key = resource.get('id')
+                if key is not None and key in seen:
+                    continue
+                seen.add(key)
+                contracts.append(resource)
+                added += 1
+            url = _next_page_url(data, url)
+            # A page with nothing new means the server is repeating itself.
+            if not url or not added:
+                total = data.get('total')
+                if isinstance(total, int) and total > len(contracts):
+                    current_app.logger.warning(
+                        'contract list truncated: got %d of %d',
+                        len(contracts), total)
+                return contracts, 200
+        # Answering with a partial list would silently miss matches.
+        return {'code': 'upstream_error',
+                'message': f'Contract list exceeds {MAX_PAGES} pages'}, 502
     except requests.RequestException as e:
         return {'code': 'upstream_error', 'message': str(e)}, 502
 

@@ -1,7 +1,7 @@
 import bleach
 from flask import Blueprint, jsonify, request
 from app.middleware.auth_middleware import requires_auth, requires_role
-from app.services import patient_service
+from app.services import patient_gate, patient_service
 from app.services.audit_service import audit_read, log_event
 from app.services.auth_service import get_current_user_guid
 
@@ -15,6 +15,8 @@ def list_patients():
     """List/search patients (proxy to IPS)."""
     params = dict(request.args)
     data, status = patient_service.list_patients(params)
+    if status == 200:
+        data, status = patient_gate.scope_patient_list(data)
     return jsonify(data), status
 
 
@@ -24,6 +26,9 @@ def list_patients():
 def get_patient(guid):
     """Read a single patient by GUID."""
     guid = bleach.clean(guid)
+    refused = patient_gate.check_patient(guid, 'read')
+    if refused:
+        return jsonify(refused[0]), refused[1]
     data, status = patient_service.get_patient(guid)
     return jsonify(data), status
 
@@ -61,6 +66,10 @@ def update_patient(guid):
     if not payload:
         return jsonify({'code': 'bad_request', 'message': 'Request body required'}), 400
 
+    refused = patient_gate.check_patient(guid, 'update')
+    if refused:
+        return jsonify(refused[0]), refused[1]
+
     data, status = patient_service.update_patient(guid, payload)
 
     if status in (200, 201):
@@ -81,6 +90,9 @@ def update_patient(guid):
 def delete_patient(guid):
     """Delete a patient."""
     guid = bleach.clean(guid)
+    refused = patient_gate.check_patient(guid, 'delete')
+    if refused:
+        return jsonify(refused[0]), refused[1]
     data, status = patient_service.delete_patient(guid)
 
     if status == 200:

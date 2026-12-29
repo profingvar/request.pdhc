@@ -301,7 +301,8 @@ def capability_statement():
                     'GET /api/v1/requests?provider_guid={guid}&since={iso-datetime}',
                     (
                         'Provider subscription feed. Returns dispatched requests '
-                        'filtered by provider_guid with cursor-based pagination. '
+                        'of the provider the credential belongs to (provider_guid '
+                        'may only narrow to it), with cursor-based pagination. '
                         'Supports X-API-Key authentication for service-to-service calls.'
                     ),
                 ),

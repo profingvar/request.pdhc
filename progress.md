@@ -1861,3 +1861,19 @@ request-app:latest + COPY the 2 app files (patient_channel_service.py,
 api/internal.py), then recreate BOTH app and worker containers (the worker shares
 the image; the change is in app code only, but recreate it to keep the image
 consistent — no behavioural change in the worker). No .env change.
+
+---
+
+QC wave 1 hardening (2026-12-29, branch fix/qc-wave1-hardening, includes
+origin/anhorig-request-proxy-1104). DEBT-19/20: the Patient API and /patients
+pages need a professional/service caller with the patient in one of their care
+units (provider tokens and patient logins refused; SU sees all); legacy
+/api/v1/requests* takes the provider from the credential; ProxyFix (one hop,
+For + Proto); contract list follows Bundle pages; base font 15px, visible
+focus, delete/revoke dialogs name the patient. Suite 766 pass (749 before,
++17 in test_qc_wave1.py). NOT DEPLOYED, NOT PUSHED.
+CHECK BEFORE DEPLOY: (1) which callers use GET /api/v1/Patient or
+/api/v1/requests* - a service account now needs affiliations (Patient) or
+affiliations/organization_ids (requests); (2) that dispatch_requests.provider_guid
+holds organisation guids, otherwise non-SU owners match nothing; (3) that no
+CDN or second proxy sits in front of nginx.

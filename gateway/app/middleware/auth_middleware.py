@@ -82,6 +82,7 @@ def requires_auth(f):
         # value left on `g` by an earlier request sharing the app context (the
         # test client inside a pushed context) must never carry over.
         g.pop('api_key_access_blob', None)
+        g.pop('provider_pat', None)
         if current_app.config.get('AUTH_DISABLED'):
             return f(*args, **kwargs)
 

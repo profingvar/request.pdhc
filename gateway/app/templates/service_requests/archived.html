@@ -19,16 +19,20 @@
 <table>
   <thead>
     <tr>
-      <th>Created</th>
-      <th>Patient</th>
-      <th>PlanDefinition</th>
-      <th>Forms</th>
-      <th>Status</th>
-      <th>Actions</th>
+      <th scope="col">Created</th>
+      <th scope="col">Patient</th>
+      <th scope="col">PlanDefinition</th>
+      <th scope="col">Forms</th>
+      <th scope="col">Status</th>
+      <th scope="col">Actions</th>
     </tr>
   </thead>
   <tbody>
     {% for sr in items %}
+{%- set pe = sr.patient_excerpt -%}
+{%- set pn = pe.name[0] if pe and pe.name else none -%}
+{%- set who = (pn.get('given', [])|join(' ') ~ ' ' ~ pn.get('family', ''))|trim if pn else 'patient ' ~ sr.patient_guid -%}
+{%- set order_title = (sr.plan_definition_snapshot or {}).get('title') or 'order ' ~ sr.guid[:8] -%}
     <tr>
       <td>{{ sr.created_at[:10] }}</td>
       <td>
@@ -64,7 +68,7 @@
         {% if sr.status != 'revoked' %}
         <form method="POST" action="{{ url_for('service_requests_web.revoke_view', guid=sr.guid) }}" style="display:inline;">
           <input type="hidden" name="next" value="archived">
-          <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Revoke this ServiceRequest?')">Revoke</button>
+          <button type="submit" class="btn btn-sm btn-danger" data-confirm="Revoke the order for {{ who }} ({{ order_title }})? The order is cancelled and provider access to it ends. This cannot be undone." onclick="return confirm(this.dataset.confirm)">Revoke</button>
         </form>
         {% endif %}
       </td>

@@ -24,6 +24,10 @@
 {%- endmacro %}
 
 {% block content %}
+{%- set pe = sr.patient_excerpt -%}
+{%- set pn = pe.name[0] if pe and pe.name else none -%}
+{%- set who = (pn.get('given', [])|join(' ') ~ ' ' ~ pn.get('family', ''))|trim if pn else 'patient ' ~ sr.patient_guid -%}
+{%- set order_title = (sr.plan_definition_snapshot or {}).get('title') or 'order ' ~ sr.guid[:8] -%}
 <div style="display:flex; justify-content:space-between; align-items:center;">
   <h1>ServiceRequest
     <span class="badge badge-{% if sr.status == 'active' %}success{% elif sr.status == 'draft' %}warning{% elif sr.status == 'archived' or sr.status == 'revoked' %}secondary{% else %}info{% endif %}">{{ sr.status }}</span>
@@ -88,7 +92,7 @@
 <div class="card" style="margin-top:1rem;">
   <h3><i data-lucide="stethoscope" style="width:1rem;height:1rem"></i> Diagnosgenomgång (ICD-11)</h3>
   <table>
-    <thead><tr><th>Steg</th><th>Kodområde</th><th>Status</th><th></th></tr></thead>
+    <thead><tr><th scope="col">Steg</th><th scope="col">Kodområde</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
     <tbody>
     {% for dr in diagnosis_reviews %}
       <tr>
@@ -112,13 +116,13 @@
   <table>
     <thead>
       <tr>
-        <th>Title</th>
-        <th>Form GUID</th>
-        <th>Version</th>
-        <th>Order</th>
-        <th>Snapshot</th>
+        <th scope="col">Title</th>
+        <th scope="col">Form GUID</th>
+        <th scope="col">Version</th>
+        <th scope="col">Order</th>
+        <th scope="col">Snapshot</th>
         {% if sr.status == 'draft' %}
-        <th>Actions</th>
+        <th scope="col">Actions</th>
         {% endif %}
       </tr>
     </thead>
@@ -139,7 +143,7 @@
         {% if sr.status == 'draft' %}
         <td>
           <form method="POST" action="{{ url_for('service_requests_web.remove_form_view', guid=sr.guid, form_sr_guid=f.guid) }}" style="display:inline;">
-            <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Remove this form?')">Remove</button>
+            <button type="submit" class="btn btn-sm btn-danger" data-confirm="Remove the form '{{ f.display_title or f.guid }}' from the order for {{ who }}? It will not be part of this order." onclick="return confirm(this.dataset.confirm)">Remove</button>
           </form>
         </td>
         {% endif %}
@@ -208,7 +212,7 @@
   {# Revoke stays available for archived SRs too — archive only hides, it does not cancel. #}
   {% if sr.status != 'revoked' %}
   <form method="POST" action="{{ url_for('service_requests_web.revoke_view', guid=sr.guid) }}" style="display:inline;">
-    <button type="submit" class="btn btn-danger" onclick="return confirm('Revoke this ServiceRequest?')">Revoke</button>
+    <button type="submit" class="btn btn-danger" data-confirm="Revoke the order for {{ who }} ({{ order_title }})? The order is cancelled and provider access to it ends. This cannot be undone." onclick="return confirm(this.dataset.confirm)">Revoke</button>
   </form>
   {% endif %}
 </div>
@@ -232,7 +236,7 @@
       <p style="color:var(--text-muted); margin-bottom:0.5rem;">{{ qs.description }}</p>
       {% endif %}
       <table style="font-size:0.85rem;">
-        <thead><tr><th>#</th><th>Question</th><th>Type</th><th>Required</th></tr></thead>
+        <thead><tr><th scope="col">#</th><th scope="col">Question</th><th scope="col">Type</th><th scope="col">Required</th></tr></thead>
         <tbody>
           {# Macro-like recursive rendering via a flat loop with nesting indication #}
           {% set ns = namespace(counter=0) %}
@@ -293,7 +297,7 @@
     <div style="font-size:0.85rem;">
       <h4 style="margin:0 0 0.5rem;">Object Readout</h4>
       <table style="font-size:0.85rem;">
-        <thead><tr><th>Type</th><th>Name / Display</th><th>GUID</th><th>Lookup</th></tr></thead>
+        <thead><tr><th scope="col">Type</th><th scope="col">Name / Display</th><th scope="col">GUID</th><th scope="col">Lookup</th></tr></thead>
         <tbody>
           {# ServiceRequest #}
           <tr>
@@ -462,9 +466,9 @@
   <table>
     <thead>
       <tr>
-        <th>Provider</th>
-        <th>Contract</th>
-        <th>Action</th>
+        <th scope="col">Provider</th>
+        <th scope="col">Contract</th>
+        <th scope="col">Action</th>
       </tr>
     </thead>
     <tbody>
@@ -477,7 +481,7 @@
             <input type="hidden" name="contract_guid" value="{{ ep.contract_guid }}">
             <input type="hidden" name="provider_org_guid" value="{{ ep.provider_org_guid }}">
             <input type="hidden" name="provider_name" value="{{ ep.provider_name }}">
-            <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Dispatch to {{ ep.provider_name or ep.provider_org_guid }}?')">Dispatch</button>
+            <button type="submit" class="btn btn-sm btn-success" data-confirm="Dispatch to {{ ep.provider_name or ep.provider_org_guid }}?" onclick="return confirm(this.dataset.confirm)">Dispatch</button>
           </form>
         </td>
       </tr>
@@ -498,11 +502,11 @@
   <table>
     <thead>
       <tr>
-        <th>Provider</th>
-        <th>Contract</th>
-        <th>Type</th>
-        <th>Status</th>
-        <th>Created</th>
+        <th scope="col">Provider</th>
+        <th scope="col">Contract</th>
+        <th scope="col">Type</th>
+        <th scope="col">Status</th>
+        <th scope="col">Created</th>
       </tr>
     </thead>
     <tbody>
@@ -528,11 +532,11 @@
   <table>
     <thead>
       <tr>
-        <th>Token</th>
-        <th>Method</th>
-        <th>Status</th>
-        <th>Response</th>
-        <th>Created</th>
+        <th scope="col">Token</th>
+        <th scope="col">Method</th>
+        <th scope="col">Status</th>
+        <th scope="col">Response</th>
+        <th scope="col">Created</th>
       </tr>
     </thead>
     <tbody>

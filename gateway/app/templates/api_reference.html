@@ -86,7 +86,7 @@
         <li>All cross-resource references use <strong>GUIDs</strong> (Rule 18) — never integer IDs.</li>
       </ul>
       <table>
-        <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+        <thead><tr><th scope="col">Status</th><th scope="col">Meaning</th></tr></thead>
         <tbody>
           <tr><td><code>200 / 201</code></td><td>Success</td></tr>
           <tr><td><code>400</code></td><td>Malformed body / missing required field</td></tr>
@@ -103,7 +103,7 @@
       <h2>2) Authentication</h2>
       <p>Three credential modes; each blueprint accepts exactly one.</p>
       <table>
-        <thead><tr><th>Mode</th><th>Header</th><th>Used by</th></tr></thead>
+        <thead><tr><th scope="col">Mode</th><th scope="col">Header</th><th scope="col">Used by</th></tr></thead>
         <tbody>
           <tr><td><strong>SSO Bearer (session)</strong></td><td>session cookie set by <code>/auth/callback</code></td><td>Browser UI + SSO-authenticated JSON callers</td></tr>
           <tr><td><strong>Provider Access Token (PAT)</strong></td><td><code>X-Provider-Token: &lt;PAT&gt;</code></td><td>Sibling provider services pulling a feed / submitting reports</td></tr>
@@ -113,7 +113,7 @@
 
       <h3>Endpoints</h3>
       <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Purpose</th></tr></thead>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Auth</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
           <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/auth/login</code></td><td><span class="auth-mode">public</span></td><td>Redirect to sso.pdhc OAuth 2.0 authorise endpoint with PKCE</td></tr>
           <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/auth/callback</code></td><td><span class="auth-mode">public</span></td><td>Receives SSO redirect, exchanges code for tokens, sets session cookie</td></tr>
@@ -139,13 +139,13 @@
       <h2>4) Patient</h2>
       <p>Local pseudonymised cache of patients known to this org. The full patient record lives in <code>ips.pdhc</code>; we only persist the GUID, identifier, and the organisation scope.</p>
       <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Role</th><th>Purpose</th></tr></thead>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Role</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
-          <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/Patient</code></td><td><span class="scope-pill">any</span></td><td>List/search (proxies to ips.pdhc, org-filtered)</td></tr>
-          <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/Patient/&lt;guid&gt;</code></td><td><span class="scope-pill">any</span></td><td>Read one</td></tr>
+          <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/Patient</code></td><td><span class="scope-pill">professional/service</span></td><td>List/search (proxies to eps.pdhc), limited to patients of your care units; SU admins see all</td></tr>
+          <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/Patient/&lt;guid&gt;</code></td><td><span class="scope-pill">professional/service</span></td><td>Read one, if assigned to one of your care units</td></tr>
           <tr><td><span class="method method-POST">POST</span></td><td><code>/api/v1/Patient</code></td><td><span class="scope-pill">read_write</span></td><td>Create cache entry</td></tr>
-          <tr><td><span class="method method-PUT">PUT</span></td><td><code>/api/v1/Patient/&lt;guid&gt;</code></td><td><span class="scope-pill">read_write</span></td><td>Update cache entry</td></tr>
-          <tr><td><span class="method method-DELETE">DELETE</span></td><td><code>/api/v1/Patient/&lt;guid&gt;</code></td><td><span class="scope-pill">read_write</span></td><td>Remove cache entry</td></tr>
+          <tr><td><span class="method method-PUT">PUT</span></td><td><code>/api/v1/Patient/&lt;guid&gt;</code></td><td><span class="scope-pill">read_write</span></td><td>Update, if assigned to one of your care units</td></tr>
+          <tr><td><span class="method method-DELETE">DELETE</span></td><td><code>/api/v1/Patient/&lt;guid&gt;</code></td><td><span class="scope-pill">read_write</span></td><td>Delete, if assigned to one of your care units</td></tr>
         </tbody>
       </table>
     </div>
@@ -163,7 +163,7 @@
 
       <h3>5.2 Endpoints</h3>
       <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Role</th><th>Purpose</th></tr></thead>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Role</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
           <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/ServiceRequest</code></td><td><span class="scope-pill">any</span></td><td>List (org-filtered for non-SU). Query: <code>status</code>, <code>page</code>, <code>per_page</code></td></tr>
           <tr><td><span class="method method-POST">POST</span></td><td><code>/api/v1/ServiceRequest</code></td><td><span class="scope-pill">read_write</span></td><td>Create draft. Body: <code>patient_guid</code>, <code>plan_definition_guid</code>, optional <code>contract_guid</code>, <code>notes</code></td></tr>
@@ -189,7 +189,7 @@
 
       <h3>5.3 Validation errors (422)</h3>
       <table>
-        <thead><tr><th><code>code</code></th><th>Cause</th></tr></thead>
+        <thead><tr><th scope="col"><code>code</code></th><th scope="col">Cause</th></tr></thead>
         <tbody>
           <tr><td><code>contract_not_active</code></td><td>Referenced contract has <code>status != "executed"</code></td></tr>
           <tr><td><code>concept_out_of_scope</code></td><td>A <code>transactions[].concept_canonical</code> not in the contract's return_scope</td></tr>
@@ -202,7 +202,7 @@
     <div class="api-section" id="fhir-readonly">
       <h2>6) Form, PlanDefinition, Contract (read-only proxies)</h2>
       <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
           <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/Form</code></td><td>List forms</td></tr>
           <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/Form/&lt;guid&gt;</code></td><td>Read one form</td></tr>
@@ -215,7 +215,7 @@
     <div class="api-section" id="careplan">
       <h2>7) CarePlan (patient-specific instance, #310)</h2>
       <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Role</th><th>Purpose</th></tr></thead>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Role</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
           <tr><td><span class="method method-POST">POST</span></td><td><code>/api/v1/careplans</code></td><td><span class="scope-pill">any</span></td><td>Create CarePlan from a PlanDefinition for a patient</td></tr>
           <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/careplans/&lt;guid&gt;</code></td><td><span class="scope-pill">any</span></td><td>Read one CarePlan</td></tr>
@@ -238,9 +238,9 @@
       <h2>9) Requests (queue / reporting)</h2>
       <p>Lightweight read-only listing that joins ServiceRequest + dispatch state for the UI's "Requests" tab.</p>
       <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
-          <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/requests</code></td><td>List with status + dispatch summary</td></tr>
+          <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/requests</code></td><td>List for your own provider organisation (provider_guid optional when there is only one)</td></tr>
           <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/requests/&lt;guid&gt;</code></td><td>One row, expanded</td></tr>
           <tr><td><span class="method method-PUT">PUT</span></td><td><code>/api/v1/requests/&lt;guid&gt;/status</code></td><td>Mutate status (limited transitions)</td></tr>
         </tbody>
@@ -281,7 +281,7 @@
       <h2>12) Admin — provider tokens</h2>
       <p>SU-admin or org-admin only.</p>
       <table>
-        <thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead>
+        <thead><tr><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Purpose</th></tr></thead>
         <tbody>
           <tr><td><span class="method method-POST">POST</span></td><td><code>/api/v1/admin/provider-tokens</code></td><td>Issue new PAT</td></tr>
           <tr><td><span class="method method-GET">GET</span></td><td><code>/api/v1/admin/provider-tokens</code></td><td>List PATs (filter by provider/contract)</td></tr>

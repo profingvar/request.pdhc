@@ -42,13 +42,13 @@ We draw from Scandinavian healthcare design principles: restrained colour, gener
 | Page title      | -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif | 1.4rem  | 700    | 1.3         |
 | Section heading | (same stack)                                              | 1.1rem  | 700    | 1.3         |
 | Subsection      | (same stack)                                              | 1rem    | 600    | 1.3         |
-| Body text       | (same stack)                                              | 12px    | 400    | 1.6         |
+| Body text       | (same stack)                                              | 15px    | 400    | 1.6         |
 | Small/label     | (same stack)                                              | 0.92em  | 600    | 1.4         |
 | Monospace       | SF Mono, Fira Code, Consolas, monospace                   | 0.9em   | 400    | 1.5         |
 
 ### Rules
 - Use system font stack — no external font loading required.
-- Body font-size base: `12px`. Compact density suited for clinical data-heavy interfaces.
+- Body font-size base: `15px` (raised from 12px for legibility). Keep a clearly visible focus outline on form controls, links and buttons.
 - Never use more than 3 font weights on a single page.
 - Headings use `--text`. Body uses `--text` or `--text-muted`.
 
@@ -199,4 +199,4 @@ Subprojects should import `pdhc.css` (or its CSS variables block) and extend `ba
 | Use one primary action per card | Clutter cards with multiple CTAs |
 | Let tables scroll horizontally on mobile | Hide columns on small screens |
 | Use real loading states | Block the UI without feedback |
-| Use 12px base font for compact density | Override to larger font sizes |
+| Use the 15px base font | Shrink body text below it |

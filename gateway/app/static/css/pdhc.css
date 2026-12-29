@@ -20,7 +20,7 @@ body {
   background: var(--bg);
   color: var(--text);
   line-height: 1.6;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 a { color: var(--primary); text-decoration: none; }
@@ -143,6 +143,7 @@ tr:hover { background: var(--bg); }
 .badge-success { background: #dcfce7; color: #166534; }
 .badge-warning { background: #fef3c7; color: #92400e; }
 .badge-danger { background: #fef2f2; color: #991b1b; }
+.badge-secondary { background: #e2e8f0; color: #334155; }
 .badge-info { background: #dbeafe; color: #1e40af; }
 .badge-pending { background: #fef3c7; color: #92400e; }
 .badge-approved { background: #dcfce7; color: #166534; }
@@ -167,10 +168,16 @@ tr:hover { background: var(--bg); }
   transition: border-color 0.2s;
 }
 .form-control:focus {
-  outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 2px rgba(37,99,235,0.1);
 }
+.form-control:focus,
+a:focus-visible, button:focus-visible, select:focus-visible,
+input:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 3px solid var(--primary-dark);
+  outline-offset: 2px;
+}
+nav a:focus-visible, nav button:focus-visible { outline-color: #fff; }
 select.form-control { appearance: auto; }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
