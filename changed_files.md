@@ -743,3 +743,6 @@ false for 11 files; a hand survey cannot be the gate here.
 # #1093 (dashboard plan-länk): expose care_plan_guid 2026-12-11
 gateway/app/models/service_request_models.py    # ServiceRequest.to_dict() bär care_plan_guid (additivt)
 gateway/tests/test_sr_based_on_careplan.py       # +to_dict-test för care_plan_guid
+gateway/app/services/patient_channel_service.py  # #1104: list_tasks/download/report_status take proxy_user_guid; reads audit the proxy actor, report refuses a proxy (read-only)
+gateway/app/api/internal.py                      # #1104: _proxy_actor() reads X-Acting-Proxy-User-Guid; passed to the 3 patient-channel routes
+gateway/tests/test_patient_channel_1072.py       # #1104: +4 proxy tests (read audits as proxy; patient read not; proxy may not report; patient still can)

@@ -542,3 +542,58 @@ def test_migration_up_and_down(tmp_path):
         with Operations.context(ctx):
             mod.downgrade()
         assert 'service_request_patient_deliveries' not in sa.inspect(conn).get_table_names()
+
+
+# ── #1104: a next-of-kin relative reads the channel, read-only ───────────────
+# The patientapp (having verified the active eps grant) calls the SAME reads
+# with X-Acting-Proxy-User-Guid. The read audits as a proxy; the report route
+# refuses a proxy by name. Grant enforcement is patientapp-brokered for v1.
+
+_REL = str(uuid.uuid4())
+_PH = dict(H, **{'X-Acting-Proxy-User-Guid': _REL})
+
+
+def test_proxy_read_records_the_proxy_actor(client):
+    sr = _sr(status='active')
+    _send(sr)
+    r = client.get(f'/api/v1/patient-channel/tasks?patient_guid={sr.patient_guid}',
+                   headers=_PH)
+    assert r.status_code == 200, r.get_data(as_text=True)
+    assert any(i['service_request_guid'] == sr.guid for i in r.get_json()['items'])
+    row = _audit('patient_channel.tasks.listed')[-1]
+    assert str(row.user_guid) == _REL
+    assert row.details.get('actor_type') == 'proxy'
+
+
+def test_patient_read_is_not_recorded_as_a_proxy(client):
+    sr = _sr(status='active')
+    _send(sr)
+    r = client.get(f'/api/v1/patient-channel/tasks?patient_guid={sr.patient_guid}',
+                   headers=H)
+    assert r.status_code == 200
+    row = _audit('patient_channel.tasks.listed')[-1]
+    assert not row.user_guid
+    assert row.details.get('actor_type') == 'patient'
+
+
+def test_proxy_may_not_report_and_nothing_is_mutated(client):
+    sr = _sr(status='active')
+    _send(sr)
+    body = {'patient_guid': sr.patient_guid, 'status': 'completed'}
+    r = client.post(f'/api/v1/patient-channel/tasks/{sr.guid}/status',
+                    json=body, headers=_PH)
+    assert r.status_code == 403
+    assert r.get_json()['error'] == 'proxy_read_only'
+    d = ServiceRequestPatientDelivery.query.filter_by(
+        service_request_guid=sr.guid).first()
+    assert d.status != 'completed'
+    assert _audit('patient_channel.status.refused')
+
+
+def test_patient_may_still_report(client):
+    sr = _sr(status='active')
+    _send(sr)
+    body = {'patient_guid': sr.patient_guid, 'status': 'completed'}
+    r = client.post(f'/api/v1/patient-channel/tasks/{sr.guid}/status',
+                    json=body, headers=H)
+    assert r.status_code == 200

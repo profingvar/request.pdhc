@@ -156,7 +156,13 @@ def _lookup(sr_guid, patient_guid):
     return sr, d
 
 
-def list_tasks(patient_guid, ip_address=None):
+def list_tasks(patient_guid, ip_address=None, proxy_user_guid=None):
+    # #1104: proxy_user_guid names a next-of-kin relative reading on the
+    # patient's behalf. Grant enforcement is PATIENTAPP-BROKERED for v1 — the
+    # patientapp verified the active eps grant before calling, and this channel
+    # trusts its own service key; here we only RECORD the proxy actor so a
+    # proxy read is distinguishable from the patient's own (a future hardening
+    # could re-verify the grant via eps from here).
     if not valid_guid(patient_guid):
         return BAD_PATIENT
     rows = db.session.query(ServiceRequestPatientDelivery, ServiceRequest).join(
@@ -182,13 +188,20 @@ def list_tasks(patient_guid, ip_address=None):
         'sent_at': d.created_at.isoformat() if d.created_at else None,
     } for d, sr in rows]
     log_event(action='patient_channel.tasks.listed', resource_type='ServiceRequest',
+              user_guid=proxy_user_guid,
               data_subject_guid=patient_guid, ip_address=ip_address,
-              details={'returned': len(items), 'source': 'gateway.pdhc'})
+              details={'returned': len(items), 'source': 'gateway.pdhc',
+                       'actor_type': 'proxy' if proxy_user_guid else 'patient'})
     return {'items': items}, 200
 
 
-def download(sr_guid, patient_guid, ip_address=None):
-    """The provider download dict, without a grant (#1072)."""
+def download(sr_guid, patient_guid, ip_address=None, proxy_user_guid=None):
+    """The provider download dict, without a grant (#1072).
+
+    #1104: ``proxy_user_guid`` names a next-of-kin relative reading on the
+    patient's behalf (patientapp-brokered grant, as in ``list_tasks``); it only
+    changes the audit actor, never what is returned.
+    """
     if not valid_guid(patient_guid):
         return BAD_PATIENT
     sr, d = _lookup(sr_guid, patient_guid)
@@ -198,19 +211,36 @@ def download(sr_guid, patient_guid, ip_address=None):
     out = bundle_dict(sr, grant_token=None, contract_guid=None, provider_org_guid=None)
     out['delivery_status'] = d.status
     log_event(action='bundle.downloaded.patient_channel', resource_type='ServiceRequest',
-              resource_guid=sr.guid, data_subject_guid=sr.patient_guid,
+              resource_guid=sr.guid, user_guid=proxy_user_guid,
+              data_subject_guid=sr.patient_guid,
               ip_address=ip_address,
-              details={'delivery_guid': d.guid, 'source': 'gateway.pdhc'})
+              details={'delivery_guid': d.guid, 'source': 'gateway.pdhc',
+                       'actor_type': 'proxy' if proxy_user_guid else 'patient'})
     return out, 200
 
 
-def report_status(sr_guid, body, ip_address=None):
+def report_status(sr_guid, body, ip_address=None, proxy_user_guid=None):
     """gateway reports the outcome of a patient report.
 
     `completed` is sticky: a later `in-progress` report is recorded (last_report)
     but does not reopen a completed delivery.
+
+    #1104: a next-of-kin proxy is READ-ONLY. This path mutates the delivery and
+    stores observations, so a proxy must never reach it — refused by name. The
+    patientapp also hides the control, but the channel enforces it regardless of
+    the caller.
     """
     body = body if isinstance(body, dict) else {}
+    if proxy_user_guid:
+        _pg = body.get('patient_guid')
+        log_event(action='patient_channel.status.refused',
+                  resource_type='ServiceRequest', resource_guid=sr_guid,
+                  user_guid=proxy_user_guid, ip_address=ip_address,
+                  data_subject_guid=_pg if valid_guid(_pg) else None,
+                  details={'reason': 'proxy_read_only', 'source': 'gateway.pdhc'})
+        return {'error': 'proxy_read_only',
+                'message': 'A next-of-kin proxy is read-only and cannot '
+                           'report on a task.'}, 403
     patient_guid = body.get('patient_guid')
     if not valid_guid(patient_guid):
         return BAD_PATIENT

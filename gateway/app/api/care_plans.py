@@ -246,6 +246,68 @@ def update_care_plan(guid):
     return jsonify(cp.to_dict()), 200
 
 
+@care_plans_bp.route('/careplans/<guid>/end', methods=['POST'])
+@requires_auth
+@requires_role('read_write')
+def end_care_plan(guid):
+    """End (archive) a CarePlan and its activity, keeping all CDR data.
+
+    Sets a terminal CarePlan.status (completed | revoked | entered-in-error)
+    and REVOKES every still-open ServiceRequest of the plan, so the patient's
+    open tasks close and the plan leaves the active list. Nothing in the CDR is
+    touched: the observations recorded under the plan stay and keep showing in
+    the dashboard. Append-only — the prior CarePlan version and each SR change
+    are versioned (care_plan_history / service_request_history) and the end is
+    audited with the list of SRs revoked.
+    """
+    from app.models.service_request_models import ServiceRequest
+    from app.services.versioning import note_change
+    cp = CarePlan.query.filter_by(guid=bleach.clean(guid)).first()
+    if not cp:
+        return jsonify({'error': 'not found'}), 404
+    refused = _gate(cp.patient_guid, 'end', cp.guid)
+    if refused:
+        return refused
+    body = request.get_json(silent=True) or {}
+    status = bleach.clean(str(body.get('status') or 'completed'))
+    if status not in ('completed', 'revoked', 'entered-in-error'):
+        return jsonify({'code': 'invalid_status',
+                        'message': 'status must be completed, revoked or '
+                                   'entered-in-error'}), 400
+    if cp.status in ('completed', 'revoked', 'entered-in-error'):
+        return jsonify({'code': 'already_ended',
+                        'message': f'CarePlan is already {cp.status}'}), 409
+    reason = (body.get('change_reason') or '').strip() or f'ended: {status}'
+
+    note_change(cp, get_current_user_guid(), reason, 'end')
+    cp.status = status
+
+    # Archive activity: revoke every still-open ServiceRequest of this plan.
+    # active/draft/on-hold -> revoked is a sanctioned transition (versioning.
+    # status_refusal); terminal SRs are left untouched.
+    open_srs = (ServiceRequest.query
+                .filter_by(care_plan_guid=cp.guid)
+                .filter(ServiceRequest.status.in_(('draft', 'active', 'on-hold')))
+                .all())
+    revoked = []
+    for sr in open_srs:
+        note_change(sr, get_current_user_guid(), f'care plan ended ({status})', 'end')
+        sr.status = 'revoked'
+        revoked.append(sr.guid)
+
+    db.session.commit()
+    log_event(user_guid=get_current_user_guid(), action='care_plan.ended',
+              resource_type='CarePlan', resource_guid=cp.guid,
+              data_subject_guid=cp.patient_guid,
+              details={'status': status, 'reason': reason,
+                       'service_requests_revoked': revoked,
+                       'n_revoked': len(revoked)},
+              ip_address=request.remote_addr)
+    out = cp.to_dict()
+    out['service_requests_revoked'] = len(revoked)
+    return jsonify(out), 200
+
+
 def _initial_goals(requested, plandef_goals):
     """Requester-supplied goals are theirs; otherwise plan's recommendation."""
     if requested:
