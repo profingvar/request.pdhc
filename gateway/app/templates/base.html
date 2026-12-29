@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}request.pdhc{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/pdhc.css') }}">
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="{{ url_for('static', filename='vendor/lucide.min.js') }}"></script>
   <style>
     /* #1069: the same two bars as dashboard.pdhc (copied, not shared - there is
        deliberately no shared library across the PDHC services). */
