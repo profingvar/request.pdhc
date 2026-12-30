@@ -38,6 +38,7 @@ here). Notable R4→R5 changes callers should be aware of:
 
 from datetime import datetime, timezone
 
+from app.services import clinical_note
 
 PDHC_EXT_ACTIVITY_META = (
     "http://pdhc.se/fhir/StructureDefinition/activity-plan-meta"
@@ -271,7 +272,8 @@ def _build_r5_activity(act_data):
                         'system': 'urn:pdhc:concept',
                         'code': txn['concept_guid'],
                         'display': txn.get('concept_name', ''),
-                    }],
+                    }] + (clinical_note.fhir_codings()
+                          if clinical_note.is_note(txn) else []),
                     'text': txn.get('concept_name', ''),
                 },
             })
@@ -279,6 +281,11 @@ def _build_r5_activity(act_data):
     activity = {}
     if performed:
         activity['performedActivity'] = performed
+
+    # T-0011: the one exception to the no-custom-extension rule below. The
+    # shared Clinical Note contract puts the header here, and only here.
+    if clinical_note.has_note(act_data):
+        activity['extension'] = [clinical_note.fhir_extension(act_data)]
 
     # Historic pre-#381 code carried title / description / timing /
     # performer_type / transaction linkage on a custom

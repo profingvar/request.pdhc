@@ -263,7 +263,8 @@ def test_list_returns_the_patients_live_tasks(client):
     i = items[0]
     assert set(i) == {'service_request_guid', 'title', 'delivery_status', 'sr_status',
                       'is_open', 'period_start', 'period_end', 'requesting_org_name',
-                      'patient_guid', 'care_unit_guid', 'sent_at'}
+                      'patient_guid', 'care_unit_guid', 'sent_at',
+                      'care_plan_guid'}  # T-0011
     assert i['title'] == 'Blodtryck hemma' and i['delivery_status'] == 'sent'
     assert i['is_open'] is True and i['care_unit_guid'] == UNIT_A
     assert not_sent.guid not in [x['service_request_guid'] for x in items]

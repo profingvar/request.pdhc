@@ -10,7 +10,7 @@ from app.models.service_request_models import (
     ServiceRequest, ServiceRequestContractMatch,
 )
 from app.services.grant_service import issue_grant, use_grant
-from app.services import context_service, questionnaire_service
+from app.services import clinical_note, context_service, questionnaire_service
 from app.services.audit_service import log_event
 
 
@@ -99,6 +99,9 @@ def list_for_provider(provider_org_guid, since=None, limit=50,
             # every other provider the feed is unchanged: metadata only, and
             # the guid stays behind the per-order, audited download.
             item['patient_guid'] = sr.patient_guid
+            # T-0011: one CarePlan is shared by a patient's orders, so its
+            # guid links orders to each other and follows the same rule.
+            item['care_plan_guid'] = sr.care_plan_guid
         items.append(item)
 
     return {'items': items, 'total': len(items)}, 200
@@ -242,7 +245,7 @@ def _fhir_timing(a):
     return {'repeat': rep} if rep else None
 
 
-def _download_transaction(t, maps=None):
+def _download_transaction(t, maps=None, note_header=None):
     """One measurement of the order, as the provider download carries it.
 
     The first eleven keys are the pre-#1043 shape, values unchanged. #1043
@@ -272,6 +275,9 @@ def _download_transaction(t, maps=None):
         'scale_max': detail['scale_max'],
         'options': detail['options'],
         'required': detail['required'],
+        # ── T-0011 ── None unless a Clinical Note / a concept with a limit.
+        'max_length': clinical_note.max_length(t),
+        'note_header': note_header if clinical_note.is_note(t) else None,
     }
 
 
@@ -292,11 +298,13 @@ def instantiated_care_plan(sr):
     # ONE look at plan.pdhc's concept maps for the whole order (#1043).
     maps = context_service.plan_maps()
     for a in sorted(snap.get('activities') or [], key=lambda x: x.get('sort_order') or 0):
+        note_header = clinical_note.header(a)
         acts.append({
             'activity_guid': a.get('activity_guid') or a.get('guid'),
             'title': a.get('title'),
             'description': a.get('description'),
             'performer_type': a.get('performer_type'),
+            'note_header': note_header,  # T-0011; None unless a Clinical Note
             'timing_type': a.get('timing_type'),
             'timing': _fhir_timing(a),
             'expected_sampling_interval': (
@@ -305,7 +313,7 @@ def instantiated_care_plan(sr):
                 if a.get('timing_type') == 'continuous' and a.get('sample_interval_value')
                 else None),
             'transactions': [
-                _download_transaction(t, maps)
+                _download_transaction(t, maps, note_header)
                 for t in sorted(a.get('transactions') or [],
                                 key=lambda x: x.get('sort_order') or 0)],
         })

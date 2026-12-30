@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from app import db
 from app.models.security_models import ProviderAccessToken
 from app.models.service_request_models import ServiceRequest, ServiceRequestContractMatch, ServiceRequestForm
-from app.services import action_limits
+from app.services import action_limits, clinical_note
 from app.services import patient_service, plan_definition_service, form_service
 from app.services import context_service
 from app.services.fhir_builder_service import build_service_request_resource, build_patient_excerpt
@@ -370,6 +370,11 @@ def update_plan_definition_snapshot(guid, edited_snapshot, user_guid=None, ip_ad
         merged, changes = action_limits.merge_edit(sr.plan_definition_snapshot, edited_snapshot)
     except action_limits.InvalidActionLimit as e:
         return {'code': 'invalid_action_limit', 'message': str(e)}, 400
+    try:
+        clinical_note.validate(merged)
+    except clinical_note.InvalidNoteHeader as e:
+        return {'code': 'invalid_note_header', 'message': str(e)}, 400
+    clinical_note.stamp(merged)
     note_change(sr, user_guid, 'draft edit: PlanDefinition snapshot', 'edit_plandef')
     sr.plan_definition_snapshot = merged
     db.session.commit()

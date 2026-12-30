@@ -343,7 +343,8 @@ Service-key auth only (`X-Service-Key`). Never exposed externally.
 
 Returns the pre-extracted SR context (transactions, goals, patient_guid,
 contract_guid) so gateway.pdhc can enrich incoming observations without
-re-reading the SR.
+re-reading the SR. Each transaction carries `max_length` and, for a Clinical
+Note, `note_header` (both `null` otherwise; T-0011).
 
 ### `POST /api/v1/internal/grant/validate`
 

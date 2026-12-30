@@ -29,7 +29,7 @@ from app.services import patient_access
 from app.services.audit_service import audit_read, log_event
 from app.services import context_service
 from app.services import plan_definition_service
-from app.services import action_limits
+from app.services import action_limits, clinical_note
 
 care_plans_bp = Blueprint('care_plans_api', __name__)
 
@@ -345,6 +345,9 @@ def care_plan_context(guid):
                 'range_min': tx.get('range_min'),
                 'range_max': tx.get('range_max'),
                 'requirement_type': tx.get('requirement_type'),
+                'note_header': (clinical_note.header(activity)
+                                if clinical_note.is_note(tx) else None),
+                'max_length': clinical_note.max_length(tx),
             })
     return jsonify({
         'care_plan_guid': cp.guid,

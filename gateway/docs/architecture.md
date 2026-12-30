@@ -495,12 +495,26 @@ read are unchanged.
 | `…transactions[].range_min`, `range_max` | the clinical range (unchanged). A value outside it is still a valid answer |
 | `…transactions[].options` | for a choice concept: `[{value, label, code}]` in plan's order (`value` is what the observation carries); `null` when not a choice or not known |
 | `…transactions[].required` | `requirement_type == "required"` |
+| `…transactions[].max_length` | longest answer in Unicode characters; `null` = no limit stated (T-0011) |
+| `care_plan.activities[].note_header`, `…transactions[].note_header` | the heading of a scheduled Clinical Note, default `"Clinical Note"`; `null` on anything else (T-0011) |
 | `questionnaires[]` | `{form_guid, url, version, title, questionnaire}` — each attached Questionnaire **inline, as frozen**. The copies in `fhir_resource.contained` are rewritten for R5 and re-identified |
 
 The frozen snapshot wins; plan.pdhc is asked only for what the snapshot lacks
 (one look-up per download, with request's read key, #931). Orders created
 since #1043 freeze `concept_display_text` and `options` at creation, next to
 `response_type` and `unit` (#583).
+
+**Clinical Note (T-0011, `app/services/clinical_note.py`).** A transaction on the
+concept `00000000-0000-4000-8000-00000000c101` is free text of at most 1024
+characters. Header, limit and answer type are frozen in the snapshot at
+creation. The SR context gives gateway `note_header` and `max_length` per
+transaction and never links the note to a goal concept. In the FHIR
+ServiceRequest the contained `CarePlan.activity` carries the extension
+`urn:pdhc:fhir:extension:clinical-note-header` and the LOINC `11488-4` coding;
+`basedOn` is the shared CarePlan as for every order. A draft edit with a header
+over 120 characters answers 400 `invalid_note_header`. The task list of the
+patient channel carries `care_plan_guid`; the provider feed does so only for a
+`patient_generated` token, like `patient_guid`.
 
 ### 5.3 Internal endpoints (`app/api/internal.py`, `X-Service-Key`)
 

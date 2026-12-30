@@ -184,6 +184,7 @@ def list_tasks(patient_guid, ip_address=None, proxy_user_guid=None):
         'period_end': sr.period_end.isoformat() if sr.period_end else None,
         'requesting_org_name': sr.requester_org_name,
         'patient_guid': d.patient_guid,
+        'care_plan_guid': sr.care_plan_guid,  # T-0011
         'care_unit_guid': d.care_unit_guid,
         'sent_at': d.created_at.isoformat() if d.created_at else None,
     } for d, sr in rows]

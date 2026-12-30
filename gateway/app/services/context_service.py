@@ -6,7 +6,7 @@ import requests
 from flask import current_app
 
 from app.models.service_request_models import ServiceRequest
-from app.services import patient_service
+from app.services import clinical_note, patient_service
 
 logger = logging.getLogger(__name__)
 
@@ -285,6 +285,7 @@ def enrich_snapshot_concepts(snapshot):
     """
     if not isinstance(snapshot, dict):
         return snapshot
+    clinical_note.stamp(snapshot)  # T-0011; needs nothing from plan.pdhc
     try:
         rt_map = _plan_concept_response_types()
         rt_name_map = _plan_concept_response_type_names()
@@ -450,6 +451,8 @@ def _infer_response_type(tx, rt_map=None):
     (FEV1, spo2, peak-flow …) — the validator then 422'd every numeric
     reading a provider submitted.
     """
+    if clinical_note.is_note(tx):
+        return clinical_note.RESPONSE_TYPE  # T-0011: fixed by the contract
     # #583: an enriched snapshot carries the concept's response_type at
     # capture time. Prefer it — a captured request describes itself, and a
     # later edit to the concept in plan.pdhc must not retro-change how an
@@ -540,6 +543,12 @@ def _extract_transactions(snapshot):
             if (goal_concept and goal_concept != tx.get('concept_guid')
                     and (tx_unit or '') != (units.get(goal_concept) or '')):
                 goal_guid = goal_concept = goal_concept_name = None
+            # T-0011: a Clinical Note is never a measurement of the goal. It
+            # has no unit, so it would pass the check above for any goal that
+            # has none either, and free text would be stored under that
+            # concept, out of reach of every rule keyed on the note's guid.
+            if clinical_note.is_note(tx):
+                goal_guid = goal_concept = goal_concept_name = None
             transactions.append({
                 'transaction_guid': txn_guid,
                 'concept_guid': tx.get('concept_guid'),
@@ -559,6 +568,10 @@ def _extract_transactions(snapshot):
                 'scale_min': (scales.get(tx.get('concept_guid')) or (None, None))[0],
                 'scale_max': (scales.get(tx.get('concept_guid')) or (None, None))[1],
                 'response_type': _infer_response_type(tx),
+                # T-0011: None unless this is a Clinical Note / has a limit.
+                'note_header': (clinical_note.header(activity)
+                                if clinical_note.is_note(tx) else None),
+                'max_length': clinical_note.max_length(tx),
                 # #583: plan.pdhc's own name for the answer kind, carried
                 # through so a consumer sees the full concept definition
                 # ("Numerical", "Single choice", ...) and not only the

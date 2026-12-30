@@ -165,7 +165,7 @@ def test_the_patient_app_pat_sees_the_patient_guid(client, app, auth_on):
     assert r.status_code == 200
     items = r.get_json()['items']
     assert [(i['service_request_guid'], i.get('patient_guid')) for i in items] == [(guid, patient)]
-    assert sorted(items[0]) == sorted(LEGACY_FEED_KEYS + ['patient_guid'])
+    assert sorted(items[0]) == sorted(LEGACY_FEED_KEYS + ['patient_guid', 'care_plan_guid'])  # T-0011
 
 
 def test_an_ordinary_pat_gets_the_feed_exactly_as_before(client, app, auth_on):
@@ -329,7 +329,8 @@ def test_download_is_additive_for_existing_consumers(client, app, auth_on):
     assert set(d) - set(LEGACY_TOP_KEYS) == {
         'title', 'requesting_org_guid', 'requesting_org_name', 'questionnaires'}
     assert set(tx) - set(LEGACY_TX_KEYS) == {
-        'label', 'response_type_name', 'scale_min', 'scale_max', 'options', 'required'}
+        'label', 'response_type_name', 'scale_min', 'scale_max', 'options', 'required',
+        'max_length', 'note_header'}  # T-0011
 
 
 def test_options_are_not_cached_when_plan_fails(app, plan):
