@@ -232,9 +232,10 @@ def test_fhir_service_request_carries_header_coding_and_careplan(order):
         assert plan['identifier'][0]['value'] == sr.care_plan_guid
         note, bp = plan['activity']
         assert note['extension'] == [{'url': EXT, 'valueString': HEADER}]
-        assert [(c['system'], c['code']) for c in
+        assert [(c['system'], c['code'], c['display']) for c in
                 note['performedActivity'][0]['concept']['coding']] == [
-            ('urn:pdhc:concept', GUID), ('https://plan.pdhc.se/concepts', GUID),
-            ('http://loinc.org', '11488-4')]
+            ('urn:pdhc:concept', GUID, 'Clinical Note'),
+            ('https://plan.pdhc.se/concepts', GUID, 'Clinical Note'),
+            ('http://loinc.org', '34109-9', 'Note')]
         assert 'extension' not in bp
         assert len(bp['performedActivity'][0]['concept']['coding']) == 1

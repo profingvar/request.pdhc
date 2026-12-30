@@ -510,7 +510,7 @@ characters. Header, limit and answer type are frozen in the snapshot at
 creation. The SR context gives gateway `note_header` and `max_length` per
 transaction and never links the note to a goal concept. In the FHIR
 ServiceRequest the contained `CarePlan.activity` carries the extension
-`urn:pdhc:fhir:extension:clinical-note-header` and the LOINC `11488-4` coding;
+`urn:pdhc:fhir:extension:clinical-note-header` and the LOINC `34109-9` coding;
 `basedOn` is the shared CarePlan as for every order. A draft edit with a header
 over 120 characters answers 400 `invalid_note_header`. The task list of the
 patient channel carries `care_plan_guid`; the provider feed does so only for a

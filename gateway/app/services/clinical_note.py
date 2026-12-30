@@ -13,7 +13,8 @@ CONCEPT_GUID = '00000000-0000-4000-8000-00000000c101'
 CONCEPT_NAME = 'Clinical Note'
 CONCEPT_SYSTEM = 'https://plan.pdhc.se/concepts'
 LOINC_SYSTEM = 'http://loinc.org'
-LOINC_CODE = '11488-4'
+LOINC_CODE = '34109-9'
+LOINC_DISPLAY = 'Note'  # LOINC's own name for the code, not ours
 RESPONSE_TYPE = 'text'
 MAX_LENGTH = 1024
 
@@ -84,7 +85,7 @@ def fhir_codings() -> list[dict]:
     """The concept's published identities, beside the wire's urn:pdhc:concept."""
     return [
         {'system': CONCEPT_SYSTEM, 'code': CONCEPT_GUID, 'display': CONCEPT_NAME},
-        {'system': LOINC_SYSTEM, 'code': LOINC_CODE, 'display': CONCEPT_NAME},
+        {'system': LOINC_SYSTEM, 'code': LOINC_CODE, 'display': LOINC_DISPLAY},
     ]
 
 
