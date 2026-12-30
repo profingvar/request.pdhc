@@ -31,6 +31,18 @@ class HistoryIsAppendOnly(RuntimeError):
     pass
 
 
+# Every SQL string in this module is DDL or a flag statement built from
+# IDENTIFIERS, never from request data: the table names come from
+# GUARDED_TABLES (checked by `_guarded()`) and the flag names are the module
+# constants above. Identifiers cannot be bound parameters, so the f-strings
+# stay, and the S608 suppressions below rest on this allow-list
+# (T-0005, PDHC-MDR-02 §5.2 category 1).
+def _guarded(table: str) -> str:
+    if table not in GUARDED_TABLES:
+        raise ValueError(f"not an append-only history table: {table!r}")
+    return table
+
+
 @contextlib.contextmanager
 def history_purge(session):
     """Allow DELETING history rows, for a purge of synthetic data.
@@ -46,10 +58,10 @@ def history_purge(session):
             session.execute(text(f"SET LOCAL {PG_FLAG} = 'on'"))
         elif dialect == "sqlite":
             session.execute(text(f"CREATE TABLE IF NOT EXISTS {SQLITE_FLAG_TABLE} (x INTEGER)"))
-            session.execute(text(f"INSERT INTO {SQLITE_FLAG_TABLE} VALUES (1)"))
+            session.execute(text(f"INSERT INTO {SQLITE_FLAG_TABLE} VALUES (1)"))  # noqa: S608 -- constant identifier
         yield
         if dialect == "sqlite":
-            session.execute(text(f"DELETE FROM {SQLITE_FLAG_TABLE}"))
+            session.execute(text(f"DELETE FROM {SQLITE_FLAG_TABLE}"))  # noqa: S608 -- constant identifier
         session.commit()
     except BaseException:
         session.rollback()
@@ -87,11 +99,12 @@ def _sqlite_ddl(table: str) -> list[str]:
 BEGIN SELECT RAISE(ABORT, '{table} is append-only (#1054): UPDATE refused'); END""",
         f"""CREATE TRIGGER IF NOT EXISTS {table}_no_delete BEFORE DELETE ON {table}
 WHEN NOT EXISTS (SELECT 1 FROM {SQLITE_FLAG_TABLE})
-BEGIN SELECT RAISE(ABORT, '{table} is append-only (#1054): DELETE refused'); END""",
+BEGIN SELECT RAISE(ABORT, '{table} is append-only (#1054): DELETE refused'); END""",  # noqa: S608 -- allow-listed identifier
     ]
 
 
 def ddl_for(table: str, dialect: str) -> list[str]:
+    table = _guarded(table)
     if dialect == "postgresql":
         return _pg_ddl(table)
     if dialect == "sqlite":
@@ -100,6 +113,7 @@ def ddl_for(table: str, dialect: str) -> list[str]:
 
 
 def drop_ddl_for(table: str, dialect: str) -> list[str]:
+    table = _guarded(table)
     if dialect == "postgresql":
         return _pg_drop_ddl(table)
     if dialect == "sqlite":
