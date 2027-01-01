@@ -36,7 +36,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-import bleach
 from flask import Blueprint, g, jsonify, request
 
 from app.middleware.auth_middleware import requires_auth
@@ -47,6 +46,7 @@ from app.models.service_request_models import (
 from app.services import patient_access, sr_journal, versioning
 from app.services.audit_service import log_event
 from app.services.auth_service import get_current_access_blob
+from app.services.html_sanitizer import clean_html
 
 patient_extract_bp = Blueprint('patient_extract_api', __name__)
 
@@ -292,7 +292,7 @@ def build_extract(patient_guid):
 @patient_extract_bp.route('/patient-extract/<patient_guid>', methods=['GET'])
 @requires_auth
 def patient_extract(patient_guid):
-    patient_guid = bleach.clean(patient_guid)
+    patient_guid = clean_html(patient_guid)
     if getattr(g, 'provider_pat', None) is not None:
         return _deny(None, patient_guid, 'provider_token', 403, 'person_required',
                      'an extract is taken out by a person, not a provider token')

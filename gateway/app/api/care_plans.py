@@ -19,7 +19,6 @@ legacy `/CarePlan` proxy so the two don't collide during the
 transition; the legacy proxy will be removed in a follow-up.
 """
 from datetime import datetime
-import bleach
 from flask import Blueprint, jsonify, request
 from app import db
 from app.models.care_plan_models import CarePlan
@@ -30,6 +29,7 @@ from app.services.audit_service import audit_read, log_event
 from app.services import context_service
 from app.services import plan_definition_service
 from app.services import action_limits, clinical_note
+from app.services.html_sanitizer import clean_html
 
 care_plans_bp = Blueprint('care_plans_api', __name__)
 
@@ -93,8 +93,8 @@ def create_care_plan():
     patient's plan.
     """
     body = request.get_json(silent=True) or {}
-    patient_guid = bleach.clean(str(body.get('patient_guid') or '')).strip()
-    plandef_guid = bleach.clean(str(body.get('plan_definition_guid') or '')).strip()
+    patient_guid = clean_html(str(body.get('patient_guid') or '')).strip()
+    plandef_guid = clean_html(str(body.get('plan_definition_guid') or '')).strip()
     if not patient_guid or not plandef_guid:
         return jsonify({'error': 'patient_guid and plan_definition_guid required'}), 400
     refused = _gate(patient_guid, 'create')
@@ -128,8 +128,8 @@ def create_care_plan():
     cp = CarePlan(
         patient_guid=patient_guid,
         plan_definition_guid=plandef_guid,
-        status=bleach.clean(str(body.get('status') or 'draft')),
-        intent=bleach.clean(str(body.get('intent') or 'plan')),
+        status=clean_html(str(body.get('status') or 'draft')),
+        intent=clean_html(str(body.get('intent') or 'plan')),
         title=body.get('title'),
         description=body.get('description'),
         period_start=_parse_dt(body.get('period_start')),
@@ -148,7 +148,7 @@ def create_care_plan():
 @requires_auth
 @audit_read('care_plan.read', resource_type='CarePlan', guid_arg='guid')
 def get_care_plan(guid):
-    cp = CarePlan.query.filter_by(guid=bleach.clean(guid)).first()
+    cp = CarePlan.query.filter_by(guid=clean_html(guid)).first()
     if not cp:
         return jsonify({'error': 'not found'}), 404
     refused = _gate(cp.patient_guid, 'read', cp.guid)
@@ -170,7 +170,7 @@ def list_care_plans():
     patient_guid = request.args.get('patient_guid')
     status_filter = request.args.get('status')
     if patient_guid:
-        refused = _gate(bleach.clean(patient_guid), 'list')
+        refused = _gate(clean_html(patient_guid), 'list')
         if refused:
             return refused
     else:
@@ -186,9 +186,9 @@ def list_care_plans():
 
     q = CarePlan.query
     if patient_guid:
-        q = q.filter(CarePlan.patient_guid == bleach.clean(patient_guid))
+        q = q.filter(CarePlan.patient_guid == clean_html(patient_guid))
     if status_filter:
-        q = q.filter(CarePlan.status == bleach.clean(status_filter))
+        q = q.filter(CarePlan.status == clean_html(status_filter))
     q = q.order_by(CarePlan.created_at.desc()).limit(limit).offset(offset)
     rows = q.all()
     return jsonify({
@@ -207,7 +207,7 @@ def update_care_plan(guid):
     #981: GATED, and it matters more than the reads — `goals` set the LIMITS
     the patient dashboard judges values against (MDR class IIa, 2026-11-12).
     """
-    cp = CarePlan.query.filter_by(guid=bleach.clean(guid)).first()
+    cp = CarePlan.query.filter_by(guid=clean_html(guid)).first()
     if not cp:
         return jsonify({'error': 'not found'}), 404
     refused = _gate(cp.patient_guid, 'update', cp.guid)
@@ -262,14 +262,14 @@ def end_care_plan(guid):
     """
     from app.models.service_request_models import ServiceRequest
     from app.services.versioning import note_change
-    cp = CarePlan.query.filter_by(guid=bleach.clean(guid)).first()
+    cp = CarePlan.query.filter_by(guid=clean_html(guid)).first()
     if not cp:
         return jsonify({'error': 'not found'}), 404
     refused = _gate(cp.patient_guid, 'end', cp.guid)
     if refused:
         return refused
     body = request.get_json(silent=True) or {}
-    status = bleach.clean(str(body.get('status') or 'completed'))
+    status = clean_html(str(body.get('status') or 'completed'))
     if status not in ('completed', 'revoked', 'entered-in-error'):
         return jsonify({'code': 'invalid_status',
                         'message': 'status must be completed, revoked or '
@@ -326,7 +326,7 @@ def care_plan_context(guid):
     /service-request/<sr_guid>/context shape so gateway can call either
     by URL.
     """
-    cp = CarePlan.query.filter_by(guid=bleach.clean(guid)).first()
+    cp = CarePlan.query.filter_by(guid=clean_html(guid)).first()
     if not cp:
         return jsonify({'error': 'not found'}), 404
     refused = _gate(cp.patient_guid, 'context', cp.guid)

@@ -30,7 +30,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-import bleach
 from flask import Blueprint, g, jsonify, request
 from sqlalchemy import and_, or_
 
@@ -41,6 +40,7 @@ from app.models.service_request_models import ServiceRequest
 from app.services import patient_access
 from app.services.audit_service import log_event
 from app.services.auth_service import get_current_access_blob
+from app.services.html_sanitizer import clean_html
 
 access_log_bp = Blueprint('access_log_api', __name__)
 
@@ -121,7 +121,7 @@ def access_item(row):
 @access_log_bp.route('/patients/<patient_guid>/access-log', methods=['GET'])
 @requires_auth
 def patient_access_log(patient_guid):
-    patient_guid = bleach.clean(patient_guid)
+    patient_guid = clean_html(patient_guid)
     if getattr(g, 'provider_pat', None) is not None:
         return _err(403, 'person_required',
                     "a patient's access log is read by a person, not a provider token")

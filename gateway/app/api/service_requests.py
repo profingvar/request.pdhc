@@ -2,7 +2,6 @@
 
 import functools
 
-import bleach
 from flask import Blueprint, jsonify, request
 from app.models.service_request_models import ServiceRequest
 from app.middleware.auth_middleware import requires_auth, requires_role
@@ -15,6 +14,7 @@ from app.services.reform_scope import (
     caller_org_ids as _caller_org_ids,
     caller_org_names as _caller_org_names,
 )
+from app.services.html_sanitizer import clean_html
 
 service_requests_bp = Blueprint('service_requests_api', __name__)
 
@@ -37,7 +37,7 @@ def sr_patient_gate(verb):
         @functools.wraps(fn)
         def inner(*args, **kwargs):
             guid = kwargs.get('guid')
-            sr = (ServiceRequest.query.filter_by(guid=bleach.clean(guid)).first()
+            sr = (ServiceRequest.query.filter_by(guid=clean_html(guid)).first()
                   if guid else None)
             if sr is not None:
                 decision = patient_access.evaluate(get_current_access_blob(),
@@ -84,7 +84,7 @@ def create():
     if not patient_guid or not plan_definition_guid:
         return jsonify({'code': 'bad_request',
                         'message': 'patient_guid and plan_definition_guid are required'}), 400
-    patient_guid = bleach.clean(patient_guid)
+    patient_guid = clean_html(patient_guid)
 
     blob = get_current_access_blob()
     is_su = bool(blob.get('is_su_admin', False)) if blob else False
@@ -101,7 +101,7 @@ def create():
     # for the chain-of-custody log: a multi-org user must say which of
     # their orgs is making the request. Single-org users get auto-fill.
     requesting_org_guid_raw = payload.get('requesting_org_guid')
-    requesting_org_guid = (bleach.clean(requesting_org_guid_raw)
+    requesting_org_guid = (clean_html(requesting_org_guid_raw)
                            if requesting_org_guid_raw else None)
     org_choice_mode = 'caller_specified'
     if requesting_org_guid:
@@ -217,7 +217,7 @@ def create():
 
     data, status = service_request_service.create_service_request(
         patient_guid=patient_guid,
-        plan_definition_guid=bleach.clean(plan_definition_guid),
+        plan_definition_guid=clean_html(plan_definition_guid),
         user_guid=caller_user_guid,
         org_guid=org_guid,
         user_name=user_name,
@@ -307,7 +307,7 @@ def patient_orders_citing(patient_guid):
     like the list. A refusal is audited with its reason; a served read by
     @audit_read. `supporting-info` is REQUIRED: this is not a second
     unscoped list of the patient's orders."""
-    patient_guid = bleach.clean(patient_guid)
+    patient_guid = clean_html(patient_guid)
     wanted = (request.args.get('supporting-info') or '').strip()
     if not wanted:
         return jsonify({'code': 'bad_request',
@@ -337,7 +337,7 @@ def patient_orders_citing(patient_guid):
 @sr_patient_gate('read')
 def get_one(guid):
     """Get a single ServiceRequest."""
-    data, status = service_request_service.get_service_request(bleach.clean(guid))
+    data, status = service_request_service.get_service_request(clean_html(guid))
     return jsonify(data), status
 
 
@@ -353,7 +353,7 @@ def update_snapshot(guid):
                         'message': 'plan_definition_snapshot is required'}), 400
 
     data, status = service_request_service.update_plan_definition_snapshot(
-        guid=bleach.clean(guid),
+        guid=clean_html(guid),
         edited_snapshot=payload['plan_definition_snapshot'],
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
@@ -368,7 +368,7 @@ def update_snapshot(guid):
 def finalize(guid):
     """Finalize a draft ServiceRequest (build FHIR, set active)."""
     data, status = service_request_service.finalize_service_request(
-        guid=bleach.clean(guid),
+        guid=clean_html(guid),
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
     )
@@ -382,7 +382,7 @@ def finalize(guid):
 def archive(guid):
     """Archive a ServiceRequest."""
     data, status = service_request_service.archive_service_request(
-        guid=bleach.clean(guid),
+        guid=clean_html(guid),
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
     )
@@ -399,10 +399,10 @@ def revoke(guid):
     payload = request.get_json(silent=True) or {}
     reason = payload.get('reason') if isinstance(payload, dict) else None
     data, status = service_request_service.revoke_service_request(
-        guid=bleach.clean(guid),
+        guid=clean_html(guid),
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
-        reason=bleach.clean(str(reason)) if reason else None,
+        reason=clean_html(str(reason)) if reason else None,
     )
     return jsonify(data), status
 
@@ -418,15 +418,15 @@ def patch(guid):
     if isinstance(payload, dict):
         for k in ('note', 'notes'):
             if isinstance(payload.get(k), str):
-                payload[k] = bleach.clean(payload[k])
+                payload[k] = clean_html(payload[k])
     data, status = service_request_service.patch_service_request(
-        guid=bleach.clean(guid), payload=payload,
+        guid=clean_html(guid), payload=payload,
         user_guid=get_current_user_guid(), ip_address=request.remote_addr)
     return jsonify(data), status
 
 
 def _visible_sr(guid):
-    sr = ServiceRequest.query.filter_by(guid=bleach.clean(guid)).first()
+    sr = ServiceRequest.query.filter_by(guid=clean_html(guid)).first()
     if sr is None:
         return None
     from app.services import ips_client
@@ -495,7 +495,7 @@ def vread(guid, vid):
 def list_matches(guid):
     """List contract matches for a ServiceRequest."""
     from app.services.match_service import list_matches_for_request
-    data, status = list_matches_for_request(bleach.clean(guid))
+    data, status = list_matches_for_request(clean_html(guid))
     return jsonify(data), status
 
 
@@ -507,7 +507,7 @@ def find_matches(guid):
     """Find matching contracts for a ServiceRequest."""
     from app.services.match_service import find_and_create_matches
     data, status = find_and_create_matches(
-        service_request_guid=bleach.clean(guid),
+        service_request_guid=clean_html(guid),
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
     )
@@ -522,7 +522,7 @@ def push_all(guid):
     """Push ServiceRequest to all pending matched providers."""
     from app.services.push_service import push_all_matches
     data, status = push_all_matches(
-        service_request_guid=bleach.clean(guid),
+        service_request_guid=clean_html(guid),
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
     )
@@ -537,7 +537,7 @@ def push_one(guid, match_guid):
     """Push ServiceRequest to a single matched provider."""
     from app.services.push_service import push_to_provider
     data, status = push_to_provider(
-        match_guid=bleach.clean(match_guid),
+        match_guid=clean_html(match_guid),
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
     )
@@ -551,7 +551,7 @@ def push_one(guid, match_guid):
 def list_receipts(guid):
     """List delivery receipts for a ServiceRequest."""
     from app.services.push_service import list_receipts_for_request
-    data, status = list_receipts_for_request(bleach.clean(guid))
+    data, status = list_receipts_for_request(clean_html(guid))
     return jsonify(data), status
 
 
@@ -561,7 +561,7 @@ def list_receipts(guid):
 def get_receipt(receipt_token):
     """Look up a delivery receipt by token."""
     from app.services.push_service import get_receipt as get_receipt_fn
-    data, status = get_receipt_fn(bleach.clean(receipt_token))
+    data, status = get_receipt_fn(clean_html(receipt_token))
     return jsonify(data), status
 
 
@@ -578,7 +578,7 @@ def provider_respond(receipt_token):
         return jsonify({'code': 'bad_request', 'message': 'Request body required'}), 400
 
     data, status = handle_provider_response(
-        receipt_token=bleach.clean(receipt_token),
+        receipt_token=clean_html(receipt_token),
         response_payload=payload,
     )
     return jsonify(data), status
@@ -603,7 +603,7 @@ def trigger_auto_archive():
 @sr_patient_gate('forms')
 def list_forms(guid):
     """List attached forms for a ServiceRequest."""
-    data, status = service_request_service.list_forms_for_request(bleach.clean(guid))
+    data, status = service_request_service.list_forms_for_request(clean_html(guid))
     return jsonify(data), status
 
 
@@ -619,7 +619,7 @@ def add_form(guid):
     if payload and payload.get('questionnaire_url') and not payload.get('form_guid'):
         from app.services import questionnaire_service
         data, status = questionnaire_service.attach_by_canonical(
-            sr_guid=bleach.clean(guid),
+            sr_guid=clean_html(guid),
             url=str(payload['questionnaire_url']),
             version=(str(payload['questionnaire_version'])
                      if payload.get('questionnaire_version') else None),
@@ -633,8 +633,8 @@ def add_form(guid):
                         'message': 'form_guid or questionnaire_url is required'}), 400
 
     data, status = service_request_service.add_form_to_request(
-        sr_guid=bleach.clean(guid),
-        form_guid=bleach.clean(payload['form_guid']),
+        sr_guid=clean_html(guid),
+        form_guid=clean_html(payload['form_guid']),
         form_version=payload.get('form_version'),
         sort_order=int(payload.get('sort_order', 0)),
         user_guid=get_current_user_guid(),
@@ -649,8 +649,8 @@ def add_form(guid):
 def remove_form(guid, form_sr_guid):
     """Remove a form from a draft ServiceRequest."""
     data, status = service_request_service.remove_form_from_request(
-        sr_guid=bleach.clean(guid),
-        form_sr_guid=bleach.clean(form_sr_guid),
+        sr_guid=clean_html(guid),
+        form_sr_guid=clean_html(form_sr_guid),
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
     )
@@ -667,8 +667,8 @@ def reorder_forms(guid):
         return jsonify({'code': 'bad_request', 'message': 'ordered_guids list is required'}), 400
 
     data, status = service_request_service.reorder_forms(
-        sr_guid=bleach.clean(guid),
-        ordered_guids=[bleach.clean(g) for g in payload['ordered_guids']],
+        sr_guid=clean_html(guid),
+        ordered_guids=[clean_html(g) for g in payload['ordered_guids']],
         user_guid=get_current_user_guid(),
         ip_address=request.remote_addr,
     )
@@ -693,7 +693,7 @@ def proxy_forms():
 def proxy_form_detail(guid):
     """Proxy single form detail from plan.pdhc."""
     from app.services import form_service
-    data, status = form_service.get_form(bleach.clean(guid))
+    data, status = form_service.get_form(clean_html(guid))
     return jsonify(data), status
 
 

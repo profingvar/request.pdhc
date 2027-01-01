@@ -1,15 +1,15 @@
 import uuid
-import bleach
 from flask import Blueprint, jsonify, request
 from app.middleware.auth_middleware import requires_auth, requires_role
 from app.services import dispatch_service
 from app.services.auth_service import get_current_user_guid
+from app.services.html_sanitizer import clean_html
 
 dispatch_bp = Blueprint('dispatch_api', __name__)
 
 
 def _submit_dispatch(guid):
-    guid = bleach.clean(guid)
+    guid = clean_html(guid)
     payload = request.get_json(silent=True)
     if not payload:
         return jsonify({'code': 'bad_request', 'message': 'Request body required'}), 400
@@ -71,6 +71,6 @@ def submit_dispatch_plan_definition(guid):
 def get_dispatch_status(guid, receipt_token):
     """Check dispatch status by receipt token. receipt_token is the
     lookup key, not the guid."""
-    receipt_token = bleach.clean(receipt_token)
+    receipt_token = clean_html(receipt_token)
     data, status = dispatch_service.get_dispatch_status(receipt_token)
     return jsonify(data), status

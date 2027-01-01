@@ -3,7 +3,6 @@
 These endpoints are consumed by provider.pdhc instances polling
 for dispatched requests addressed to them."""
 
-import bleach
 from flask import Blueprint, current_app, g, jsonify, request
 from app.middleware.auth_middleware import requires_auth
 from app.models.dispatch_models import DispatchRequest
@@ -11,6 +10,7 @@ from app.services import request_feed_service
 from app.services.auth_service import get_current_access_blob
 from app.services.reform_scope import caller_org_ids
 from app.services.audit_service import audit_read, log_event
+from app.services.html_sanitizer import clean_html
 
 requests_bp = Blueprint('requests_api', __name__)
 
@@ -90,7 +90,7 @@ def list_requests():
             'message': 'provider_guid query parameter is required',
         }), 400
 
-    provider_guid = bleach.clean(provider_guid)
+    provider_guid = clean_html(provider_guid)
     since = request.args.get('since')
     cursor = request.args.get('cursor')
     status = request.args.get('status')
@@ -112,7 +112,7 @@ def list_requests():
 @audit_read('request.read', resource_type='ServiceRequest', guid_arg='request_guid')
 def get_request(request_guid):
     """Get a single dispatched request by GUID."""
-    request_guid = bleach.clean(request_guid)
+    request_guid = clean_html(request_guid)
     allowed, refused = _provider_identity('read')
     if refused:
         return refused
@@ -134,7 +134,7 @@ def update_request_status(request_guid):
             credential names exactly one.
         status (required): One of: acknowledged, in_progress, completed, rejected.
     """
-    request_guid = bleach.clean(request_guid)
+    request_guid = clean_html(request_guid)
     payload = request.get_json(silent=True)
     if not payload:
         return jsonify({'code': 'bad_request', 'message': 'Request body required'}), 400
@@ -156,8 +156,8 @@ def update_request_status(request_guid):
             'message': 'provider_guid and status are required',
         }), 400
 
-    provider_guid = bleach.clean(provider_guid)
-    new_status = bleach.clean(new_status)
+    provider_guid = clean_html(provider_guid)
+    new_status = clean_html(new_status)
 
     missing = _owned_or_404(request_guid, allowed)
     if missing:

@@ -252,7 +252,7 @@ psycopg2-binary>=2.9
 gunicorn>=21.2
 python-dotenv>=1.0
 requests>=2.31
-bleach>=6.1
+nh3>=0.3.8
 pytest>=8.0
 pytest-cov>=4.1
 ```

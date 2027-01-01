@@ -1,9 +1,9 @@
-import bleach
 from flask import Blueprint, jsonify, request
 from app.middleware.auth_middleware import requires_auth, requires_role
 from app.services import patient_gate, patient_service
 from app.services.audit_service import audit_read, log_event
 from app.services.auth_service import get_current_user_guid
+from app.services.html_sanitizer import clean_html
 
 patients_bp = Blueprint('patients_api', __name__)
 
@@ -25,7 +25,7 @@ def list_patients():
 @audit_read('patient.read', resource_type='Patient', guid_arg='guid')
 def get_patient(guid):
     """Read a single patient by GUID."""
-    guid = bleach.clean(guid)
+    guid = clean_html(guid)
     refused = patient_gate.check_patient(guid, 'read')
     if refused:
         return jsonify(refused[0]), refused[1]
@@ -61,7 +61,7 @@ def create_patient():
 @requires_role('read_write')
 def update_patient(guid):
     """Update an existing patient."""
-    guid = bleach.clean(guid)
+    guid = clean_html(guid)
     payload = request.get_json(silent=True)
     if not payload:
         return jsonify({'code': 'bad_request', 'message': 'Request body required'}), 400
@@ -89,7 +89,7 @@ def update_patient(guid):
 @requires_role('read_write')
 def delete_patient(guid):
     """Delete a patient."""
-    guid = bleach.clean(guid)
+    guid = clean_html(guid)
     refused = patient_gate.check_patient(guid, 'delete')
     if refused:
         return jsonify(refused[0]), refused[1]
