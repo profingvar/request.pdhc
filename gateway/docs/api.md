@@ -346,6 +346,13 @@ contract_guid) so gateway.pdhc can enrich incoming observations without
 re-reading the SR. Each transaction carries `max_length` and, for a Clinical
 Note, `note_header` (both `null` otherwise; T-0011).
 
+`status` is the ServiceRequest's own status. `care_plan_guid` names the CarePlan
+it is based on and `care_plan_status` is that CarePlan's status at the time of
+the call (T-0030): a FHIR R5 CarePlan status such as `active`, `on-hold`,
+`completed` or `revoked`; `unknown` when the CarePlan cannot be found; `null`
+when the ServiceRequest has no CarePlan. gateway.pdhc accepts a spontaneous
+provider Clinical Note only when it is `active`.
+
 ### `POST /api/v1/internal/grant/validate`
 
 Body: `{ "sr_guid", "org_guid", "patient_guid", "grant_token",

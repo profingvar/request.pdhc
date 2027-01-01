@@ -295,7 +295,7 @@
       <p>Service-key auth only (<code>X-Service-Key</code>). Never exposed externally.</p>
 
       <h3><span class="method method-GET">GET</span> <code>/api/v1/internal/service-request/&lt;sr_guid&gt;/context</code></h3>
-      <p>Returns the pre-extracted SR context (transactions, goals, patient_guid, contract_guid) so gateway.pdhc can enrich incoming observations without re-reading the SR.</p>
+      <p>Returns the pre-extracted SR context (transactions, goals, patient_guid, contract_guid) so gateway.pdhc can enrich incoming observations without re-reading the SR. <code>care_plan_status</code> is the current status of the CarePlan in <code>care_plan_guid</code>: <code>unknown</code> if it cannot be found, <code>null</code> if none is linked.</p>
 
       <h3><span class="method method-POST">POST</span> <code>/api/v1/internal/grant/validate</code></h3>
       <p>Body: <code>{ "sr_guid", "org_guid", "patient_guid", "grant_token", "contract_guid"? }</code>. Returns:</p>

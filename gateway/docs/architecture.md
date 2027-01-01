@@ -520,7 +520,9 @@ patient channel carries `care_plan_guid`; the provider feed does so only for a
 
 - `GET /api/v1/internal/service-request/<sr_guid>/context` — pre-extracted SR
   context for gateway observation reconstruction (transaction→concept, patient
-  cross-check).
+  cross-check). `care_plan_status` is the linked CarePlan's current status,
+  `unknown` if that CarePlan is missing, `null` if none is linked; gateway
+  refuses a spontaneous provider Clinical Note unless it is `active` (T-0030).
 - `POST /api/v1/internal/grant/validate` — validate a `DataExchangeGrant`
   token. Returns `contract_guid`, `grant_type`, `uses_remaining`; distinguishes
   `GRANT_EXPIRED` from `GRANT_TOKEN_INVALID`. **This is how the HMAC secret

@@ -5,6 +5,7 @@ import time
 import requests
 from flask import current_app
 
+from app.models.care_plan_models import CarePlan
 from app.models.service_request_models import ServiceRequest
 from app.services import clinical_note, patient_service
 
@@ -373,6 +374,18 @@ def _resolve_patient_demographics(patient_guid):
         return None, None, None
 
 
+def _care_plan_status(care_plan_guid):
+    """The CarePlan's status now, or None when the request has no CarePlan.
+
+    A CarePlan that is named but cannot be found, or has an empty status, is
+    FHIR's `unknown`: gateway must not take it for an active one (T-0030).
+    """
+    if not care_plan_guid:
+        return None
+    cp = CarePlan.query.filter_by(guid=care_plan_guid).first()
+    return (cp.status if cp else None) or 'unknown'
+
+
 def get_sr_context(sr_guid):
     """Extract gateway-relevant context from a stored ServiceRequest.
 
@@ -419,6 +432,9 @@ def get_sr_context(sr_guid):
         # gateway forwards it to the CDR's clinical_context; until now 0 of
         # the observations gateway delivered to cdr1 carried one.
         'care_plan_guid': getattr(sr, 'care_plan_guid', None),
+        # T-0030: gateway refuses a provider's Clinical Note unless 'active'.
+        'care_plan_status': _care_plan_status(
+            getattr(sr, 'care_plan_guid', None)),
         'period_start': sr.period_start.isoformat() if sr.period_start else None,
         'period_end': sr.period_end.isoformat() if sr.period_end else None,
         'transactions': transactions,
